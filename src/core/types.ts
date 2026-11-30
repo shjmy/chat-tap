@@ -168,7 +168,14 @@ export interface Settings {
   readonly sound: boolean;
   /** First-time chatters get a small "HI NAME" card on the front. */
   readonly firstOnFront: boolean;
+  /**
+   * Where the front display points. "camera" (default): it celebrates on stream and never shows viewer
+   * text. "me": the bar sits by the monitor, off camera, and the front also shows the queue's text.
+   */
+  readonly faces: Faces;
 }
+
+export type Faces = "camera" | "me";
 
 export const DEFAULT_SETTINGS: Settings = {
   channel: "",
@@ -180,4 +187,5 @@ export const DEFAULT_SETTINGS: Settings = {
   blockedWords: [],
   sound: true,
   firstOnFront: true,
+  faces: "camera",
 };

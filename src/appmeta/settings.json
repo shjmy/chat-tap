@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "version": 1,
+  "version": 2,
   "fields": {
     "channel": {
       "type": "string",
@@ -23,6 +23,15 @@
       "label": "Your name for mentions (empty = channel)",
       "default": "",
       "max_length": 25
+    },
+    "faces": {
+      "type": "enum",
+      "label": "Front display faces",
+      "default": "camera",
+      "options": [
+        { "value": "camera", "label": "The camera (celebrate on stream)" },
+        { "value": "me", "label": "Me (show the queue, off camera)" }
+      ]
     },
     "names_on_front": {
       "type": "boolean",

@@ -5,7 +5,7 @@ import type { CardKind, ChatMessage, Cheer, FrontCard, NeedItem, Tier, Who } fro
 import { BACK_H, BACK_USABLE_W, FRONT_H, FRONT_W, diffScene, fit, rect, text, textWidth, wrap, type El } from "../src/views/el.ts";
 import { frontScene, WIPE_MS, type FrontView } from "../src/views/front.ts";
 import { addDrop, createRain, MAX_FALLING, rainXpm, RAIN_H, RAIN_W, stepRain } from "../src/views/rain.ts";
-import { backScene, chatRow, queueRow, type BackView, type ChatRow, type QueueRow } from "../src/views/back.ts";
+import { backScene, chatRow, queueRow, tickerOf, type BackView, type ChatRow, type QueueRow } from "../src/views/back.ts";
 import { iconXpm, tierShade } from "../src/views/icons.ts";
 
 // ---- helpers ----
@@ -346,4 +346,34 @@ test("adapters build rows from the shared types", () => {
   assert.deepEqual([r2.tag, r2.text, r2.viewerText, r2.held], ["$1.5K", "Cheered 1,500 bits", false, false]);
   const c = chatRow(cheer, clean, 0);
   assert.deepEqual([c.paid, c.tag, c.viewerText], [true, "$1.5K", false]);
+});
+
+// ---- facing me: the front ticker ----
+
+test("facing me: the front shows the queue item's tag, name and text, with a +N count", () => {
+  const msg: ChatMessage = { kind: "chat", id: "m9", at: 0, who: who("MossyKnight"), text: "hey @me nice keyboard", first: false, highlighted: false, backfill: false };
+  const item: NeedItem = { id: "m9", reason: "mention", event: msg, since: 0 };
+  const ticker = tickerOf(item, queueRow(item, (raw) => raw, 0), 2, false);
+  assert.equal(ticker.tag, "YOU");
+  assert.equal(ticker.icon, "logo");
+  const els = frontScene({ ...frontView(null, 0), ticker }, 0).elements;
+  checkElements(els, "front");
+  const all = allText(els);
+  assert.ok(all.includes("YOU") && all.includes("+2"), all);
+  assert.ok(all.includes("hey @me nice keyboard"), all);
+  // Only the message scrolls; the name is cut to fit instead.
+  const name = els.find((e) => e.id === "f.l1");
+  assert.ok(name && name.type === "text" && name.width === undefined);
+});
+
+test("facing me: paid tags are short, private mode and hold-back hide the text, a card still wins", () => {
+  const cheer: Cheer = { kind: "cheer", id: "c9", at: 0, who: who("PixelPanda"), bits: 1500, text: "great run", backfill: false };
+  const item: NeedItem = { id: "c9", reason: "paid", event: cheer, since: 0 };
+  const row = queueRow(item, (raw) => raw, 0);
+  const open = tickerOf(item, row, 0, false);
+  assert.deepEqual([open.tag, open.icon, open.text], ["1.5K", "cheer", "great run"]);
+  assert.equal(tickerOf(item, row, 0, true).text, "(hidden)");
+  assert.equal(tickerOf(item, queueRow(item, (raw) => raw, 0, 5000), 0, false).text, "...");
+  const withCard = frontScene({ ...frontView(card("cheer", "PixelPanda", 1500, 3), 2000), ticker: open }, 2000).elements;
+  assert.ok(!allText(withCard).includes("great run"));
 });

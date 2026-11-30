@@ -12,8 +12,8 @@
 //   f.band  rect       tier 5 colour wipe
 //   f.cover rect + f.edge rect        entrance wipe from the left
 
-import type { FrontCard, Tier } from "../core/types.ts";
-import { CAP, FRONT_H, FRONT_W, rect, text, textWidth, thousands, type El, type Font, type Scene } from "./el.ts";
+import type { CardKind, FrontCard, Tier } from "../core/types.ts";
+import { CAP, FRONT_H, FRONT_W, fit, rect, text, textWidth, thousands, type El, type Font, type Scene } from "./el.ts";
 import { cardShade, iconXpm, LOGO_SHADE, scale, type Shade } from "./icons.ts";
 import { rainXpm, type Overlay, type Rain } from "./rain.ts";
 
@@ -43,6 +43,25 @@ export interface FrontView {
   readonly channel: string;
   /** False until the first chat message: shows the "CHAT TAP" splash instead of an empty field. */
   readonly hasChat: boolean;
+  /**
+   * "Facing me" placement: the front faces the streamer, not the camera, and shows the selected
+   * queue item between cards. Null (or absent) keeps the camera-safe idle field.
+   */
+  readonly ticker?: Ticker | null;
+}
+
+/** One queue item for the front when the bar faces the streamer. Text is already cleaned. */
+export interface Ticker {
+  /** Icon: the paid event's kind, "mod", "first", or "logo" for mentions and highlights. */
+  readonly icon: CardKind | "logo";
+  readonly tier: Tier;
+  /** Short tag such as "$500", "MOD", "NEW". */
+  readonly tag: string;
+  readonly name: string;
+  /** Message or description; "" when none. */
+  readonly text: string;
+  /** Other items in the queue, shown as "+N". */
+  readonly others: number;
 }
 
 /** Entrance wipe length. At ~8 fps that is 3 frames. */
@@ -76,7 +95,42 @@ const SMALL_ON_ONE_Y = ONE_Y + CAP.bold.top + CAP.bold.height - CAP.small.top - 
 
 export function frontScene(view: FrontView, nowMs: number): Scene {
   if (view.card !== null) return { elements: cardScene(view, view.card) };
+  if (view.ticker) return { elements: tickerScene(view.ticker) };
   return { elements: idleScene(view, nowMs) };
+}
+
+// ---- facing me: the selected queue item ----
+
+const TICKER_TEXT = "#C8C8C8";
+const TICKER_POS = "#8A8A8A";
+
+function tickerScene(t: Ticker): El[] {
+  const shade = t.icon === "logo" ? LOGO_SHADE : cardShade(t.icon, t.tier);
+  const out: El[] = [{ id: "f.icon", type: "xpmbitmap", data: iconXpm(t.icon, shade), x: 0, y: 0, align: "top_left", z_index: 1, display: "front" }];
+  // "+N": the other items waiting, as on the cards.
+  const pos = t.others > 0 ? "+" + t.others : "";
+  const posW = pos === "" ? 0 : textWidth(pos, "tiny") + 2;
+  const tag = t.tag === "" ? "" : t.tag + " ";
+  const tagW = textWidth(tag, "small");
+  if (tag !== "") out.push(text("f.pre", TEXT_X, NAME_Y, tag, { font: "small", color: shade.light, z: 2 }));
+  // Only the message scrolls; two moving lines are hard to read, so the name is cut to fit.
+  out.push(text("f.l1", TEXT_X + tagW, NAME_Y, fit(t.name.toUpperCase(), TEXT_W - tagW - posW, "small"), { font: "small", color: NAME_COLOR, z: 2 }));
+  if (t.text !== "") {
+    const w = textWidth(t.text, "small");
+    out.push(
+      text("f.l2", TEXT_X, 10 - CAP.small.top, t.text, {
+        font: "small",
+        color: TICKER_TEXT,
+        z: 2,
+        ...(w > TEXT_W ? { width: TEXT_W, scrollRate: SCROLL_RATE } : {}),
+      }),
+    );
+  }
+  if (pos !== "") {
+    out.push(rect("f.badge.box", FRONT_W - posW, 0, posW, 7, { color: "#000000", z: 3 }));
+    out.push(text("f.badge", FRONT_W, 0, pos, { font: "tiny", color: TICKER_POS, align: "top_right", z: 4 }));
+  }
+  return out;
 }
 
 // ---- idle ----

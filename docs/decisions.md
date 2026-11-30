@@ -46,3 +46,7 @@ Calls made during the build. `plan.md` is the source of truth for scope; `requir
 - **D28. Offline does not switch to the demo.** The back says OFFLINE and polling keeps backing off; mixing scripted events into a real queue would be confusing.
 - **D29. Tested** on firmware 1.3.1, 1.4.1 and 1.5.1 with a live channel, the demo, and the inbox (curl into the emulator's storage). The inbox works on 1.5.1 with `api_version` 27.14.0.
 - **D30. Inbox tips, follows and memberships are read but not shown yet** (`toChatEvent` drops them). Cheers, subs, gifts, raids and chat from the inbox work.
+
+## After the README (2026-11-30)
+
+- **D31. "Facing me" placement** (setting `faces`, default `camera`). Streamers often have little room between them and the monitor, so the back screen can be hard to see. With `faces = me` the bar is assumed off camera: between cards the front shows the selected queue item (icon, short tag, name cut to fit, the message scrolling) and "+N" for the others. The same text rules as the back apply: hold-back shows "...", private mode "(hidden)". Paid cards still play, and focus mode shows the calm idle screen. Front tags drop the "$" (the icon says it is paid) to leave room for the name: `1.5K`, `14M`, `NEW`, `x20`, `250`, `YOU`, `MOD`, `HL`. The settings file `version` went to 2 so the bar picks up the new field.

@@ -5,7 +5,9 @@
 // Texts arrive already sanitised and filtered (printable ASCII); the view only wraps and places them.
 
 import { makeXpm } from "./icons.ts";
-import type { ChatMessage, Cheer, NeedItem, NeedReason, PaidEvent, Sub } from "../core/types.ts";
+import type { CardKind, ChatMessage, Cheer, NeedItem, NeedReason, PaidEvent, Sub, Tier } from "../core/types.ts";
+import { tierForBits, tierForGift, tierForRaid, tierForSub } from "../core/tiers.ts";
+import type { Ticker } from "./front.ts";
 import { BACK_USABLE_W as W, LINE, compact, fit, grey, rect, text, textWidth, thousands, wrap, type El, type Font, type Scene } from "./el.ts";
 
 export type ConnState = "live" | "joining" | "offline" | "quiet" | "demo";
@@ -164,6 +166,58 @@ export function chatRow(ev: ChatMessage | Cheer | Sub, clean: (raw: string, ev: 
     viewerText: cleaned !== "",
     held: nowMs < visibleAt,
   };
+}
+
+/**
+ * The front's version of a queue row when the bar faces the streamer: same text rules as the back
+ * (held-back text shows "...", private mode hides viewer text), and a front-sized tag.
+ */
+export function tickerOf(item: NeedItem, row: QueueRow, others: number, privacy: boolean): Ticker {
+  const ev = item.event;
+  const icon: CardKind | "logo" =
+    item.reason === "paid" && ev.kind !== "chat" ? ev.kind : item.reason === "mod" ? "mod" : item.reason === "first" ? "first" : "logo";
+  return {
+    icon,
+    tier: tickerTier(ev),
+    tag: tickerTag(item, row.tag),
+    name: row.name,
+    text: shown(row, row.viewerText, privacy),
+    others,
+  };
+}
+
+/** The front has 53 px for tag and name, so paid tags drop the "$" (the icon says it) and shrink. */
+function tickerTag(item: NeedItem, backTag: string): string {
+  const ev = item.event;
+  if (item.reason === "mention") return "YOU";
+  if (item.reason !== "paid") return backTag;
+  switch (ev.kind) {
+    case "cheer":
+      return compact(ev.bits);
+    case "sub":
+      return ev.months > 1 ? ev.months + "M" : "NEW";
+    case "gift":
+      return "x" + ev.count;
+    case "raid":
+      return compact(ev.viewers);
+    default:
+      return backTag;
+  }
+}
+
+function tickerTier(ev: ChatMessage | PaidEvent): Tier {
+  switch (ev.kind) {
+    case "cheer":
+      return tierForBits(ev.bits);
+    case "sub":
+      return tierForSub(ev.plan);
+    case "gift":
+      return tierForGift(ev.count);
+    case "raid":
+      return tierForRaid(ev.viewers);
+    default:
+      return 1;
+  }
 }
 
 // ---- scene ----

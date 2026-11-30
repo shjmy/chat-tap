@@ -26,9 +26,9 @@ import {
   type Tier,
   type Who,
 } from "../core/types.ts";
-import { backScene, chatRow, queueRow, type BackView, type ChatRow, type ConnState, type QueueRow } from "../views/back.ts";
+import { backScene, chatRow, queueRow, tickerOf, type BackView, type ChatRow, type ConnState, type QueueRow } from "../views/back.ts";
 import { diffScene, type El } from "../views/el.ts";
-import { frontScene, type FrontMode } from "../views/front.ts";
+import { frontScene, type FrontMode, type Ticker } from "../views/front.ts";
 import { addDrop, createRain, stepRain } from "../views/rain.ts";
 
 const APP = manifest.id;
@@ -283,6 +283,15 @@ export async function start(): Promise<void> {
     return backScene(view, now).elements;
   };
 
+  /** "Facing me": the selected queue item (or the first one while on the chat page) for the front. */
+  const buildTicker = (now: number): Ticker | null => {
+    const queue = model.queue;
+    if (settings.faces !== "me" || queue.length === 0 || model.focused) return null;
+    const i = Math.min(queue.length - 1, Math.max(0, model.page === "queue" ? model.selected : 0));
+    const item = queue[i];
+    return tickerOf(item, queueRow(item, clean, now, item.visibleAt), queue.length - 1, model.privacy);
+  };
+
   const buildFront = (now: number): { elements: El[]; moving: boolean } => {
     const card = model.currentCard;
     if (card !== null && card.id !== shownId) {
@@ -310,6 +319,7 @@ export async function start(): Promise<void> {
         chatActive: model.status(now).chatPerMinute > 0,
         channel: demo ? "" : settings.channel,
         hasChat: rain.dropped > 0 || model.chat.lines.length > 0,
+        ticker: buildTicker(now),
       },
       now,
     ).elements;

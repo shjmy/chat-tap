@@ -18,6 +18,7 @@ test("fields are read and normalised", () => {
     blocked_words: "Frak, darn,,frak",
     sound: false,
     first_on_front: false,
+    faces: "me",
   });
   assert.equal(s.channel, "cozy_streamer");
   assert.equal(s.myName, "cozy");
@@ -28,11 +29,13 @@ test("fields are read and normalised", () => {
   assert.deepEqual(s.blockedWords, ["frak", "darn"]);
   assert.equal(s.sound, false);
   assert.equal(s.firstOnFront, false);
+  assert.equal(s.faces, "me");
 });
 
 test("wrong types and unknown options fall back", () => {
   const s = parseSettings({ source: "youtube", text_from: 3, min_bits: -5, sound: "yes", channel: "bad name!" });
   assert.equal(s.source, "twitch");
+  assert.equal(s.faces, "camera");
   assert.equal(s.textFrom, "everyone");
   assert.equal(s.minBits, 1);
   assert.equal(s.sound, true);
