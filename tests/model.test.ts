@@ -279,7 +279,7 @@ test("OK on a paid item plays a thanks card next, ahead of normal cards", () => 
   assert.equal(m.currentCard?.name, "BOB");
 });
 
-test("thanks does not jump a waiting top-tier card; non-paid OK gives no thanks", () => {
+test("thanks plays next, even ahead of a waiting top-tier card; non-paid OK gives no thanks", () => {
   const m = makeModel();
   m.ingest(sub("a"), T0);
   m.tick(T0);
@@ -288,9 +288,10 @@ test("thanks does not jump a waiting top-tier card; non-paid OK gives no thanks"
   // Queue: a (paid), whale (paid), x (mention). Handle a.
   m.handleTop(T0 + 3);
   m.tick(T0 + 4000);
-  assert.equal(m.currentCard?.name, "WHALE");
-  m.tick(T0 + 4000 + MAX_HOLD_MS);
+  // The streamer pressed OK: the thank-you should answer at once, not after a 15 s card.
   assert.equal(m.currentCard?.kind, "thanks");
+  m.tick(T0 + 4000 + THANKS_HOLD_MS);
+  assert.equal(m.currentCard?.name, "WHALE");
 
   const n = makeModel();
   n.ingest(chat("x", "hey streamer"), T0);

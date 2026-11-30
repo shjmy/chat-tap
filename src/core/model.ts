@@ -210,9 +210,9 @@ function cardAmount(ev: PaidEvent): number {
   }
 }
 
-/** Order of the front queue: top-tier event cards, then thanks and notices, then by tier. */
+/** Order of the front queue: thanks and notices (the streamer just acted), then top-tier cards, then by tier. */
 function cardRank(card: ModelCard): number {
-  if (card.kind === "thanks" || card.kind === "focus") return 50;
+  if (card.kind === "thanks" || card.kind === "focus") return 200;
   return card.tier === 5 ? 100 : card.tier * 10;
 }
 
