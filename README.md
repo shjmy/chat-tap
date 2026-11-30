@@ -96,7 +96,7 @@ Bigger tiers hold longer (4 s up to 10 s) and get more effects: a flash, sparkle
 
 ## How it gets chat with no account
 
-The bar polls [recent-messages.robotty.de](https://recent-messages.robotty.de/), a free public service that keeps recent Twitch chat for any channel, every 5 seconds, asking only for lines it has not seen. The first request for a channel makes the service join it, so the first few seconds show "JOINING". History from before the app started fills the running chat but is never celebrated. If the service cannot be reached, the bar backs off (5, 10, 30, then 60 seconds) and says OFFLINE. A channel owner can opt their channel out of the service, and the app says so.
+The bar polls [recent-messages.robotty.de](https://recent-messages.robotty.de/), a free public service that keeps recent Twitch chat for any channel, every 5 seconds, asking only for lines it has not seen. The first request for a channel makes the service join it, so the first few seconds show "JOINING". On very busy channels (more than about 8 messages a second) each request returns only the newest 40 lines, so some lines, paid ones included, can be missed; the app then asks every 4 seconds instead of 5. It is made for small and mid-size channels; big ones are best effort, and the Streamer.bot inbox has no such limit. History from before the app started fills the running chat but is never celebrated. If the service cannot be reached, the bar backs off (5, 10, 30, then 60 seconds) and says OFFLINE. A channel owner can opt their channel out of the service, and the app says so.
 
 Thanks to the service's maintainers for running it.
 
@@ -115,7 +115,7 @@ The project was made with BUSY Bar Emulator and runs in it with no device:
 ```sh
 npm install
 npm run typecheck
-npm test              # 123 unit tests (Node 22+): parser, filter, queue, poller, inbox, views
+npm test              # 125 unit tests (Node 22+): parser, filter, queue, poller, inbox, views
 npm run build         # dist/io.github.shjmy.chattap.tgz
 ```
 

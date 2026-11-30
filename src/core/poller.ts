@@ -10,6 +10,8 @@ const BASE_URL = "https://recent-messages.robotty.de/api/v2/recent-messages/";
 
 /** Normal gap between requests. robotty asks for no faster than 4 to 5 s. */
 export const POLL_INTERVAL_MS = 5000;
+/** After a full reply (some lines may have been skipped), ask again at robotty's fastest allowed pace. */
+export const BUSY_INTERVAL_MS = 4000;
 /** robotty checks a fresh join again after about 5 s. */
 export const JOIN_RETRY_MS = 6000;
 /** Lines asked for on the first request after launch (backfill for the running chat only). */
@@ -166,7 +168,7 @@ export function onResponse(state: PollerState, httpStatus: number, bodyText: str
     ...state,
     cursor,
     primed: true,
-    nextAt: now + POLL_INTERVAL_MS,
+    nextAt: now + (gap ? BUSY_INTERVAL_MS : POLL_INTERVAL_MS),
     failures: 0,
     status,
     lastLineAt,

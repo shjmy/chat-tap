@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BUSY_INTERVAL_MS,
+  POLL_INTERVAL_MS,
   createPoller,
   FIRST_LIMIT,
   LIMIT,
@@ -175,8 +177,10 @@ test("a full reply flags a gap; a full backfill does not", () => {
   const full = Array.from({ length: LIMIT }, (_, i) => line(T0 + 100 + i));
   const r = onResponse(primed(T0), 200, body(full), T0 + 5000);
   assert.equal(r.gap, true);
+  assert.equal(r.state.nextAt, T0 + 5000 + BUSY_INTERVAL_MS, "a full reply polls again sooner");
   const r2 = onResponse(primed(T0), 200, body(full.slice(0, LIMIT - 1)), T0 + 5000);
   assert.equal(r2.gap, false);
+  assert.equal(r2.state.nextAt, T0 + 5000 + POLL_INTERVAL_MS);
   const firstFull = Array.from({ length: FIRST_LIMIT }, (_, i) => line(T0 - 100 + i));
   assert.equal(onResponse(createPoller("testchan", T0), 200, body(firstFull), T0).gap, false);
 });
