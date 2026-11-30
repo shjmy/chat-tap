@@ -26,7 +26,7 @@ import {
   type Tier,
   type Who,
 } from "../core/types.ts";
-import { backScene, chatRow, queueRow, type BackView, type ConnState } from "../views/back.ts";
+import { backScene, chatRow, queueRow, type BackView, type ChatRow, type ConnState, type QueueRow } from "../views/back.ts";
 import { diffScene, type El } from "../views/el.ts";
 import { frontScene, type FrontMode } from "../views/front.ts";
 import { addDrop, createRain, stepRain } from "../views/rain.ts";
@@ -114,6 +114,21 @@ function textAllowed(who: Who, settings: Settings): boolean {
   const mods = BADGE_MOD | BADGE_BROADCASTER;
   if (settings.textFrom === "mods") return (who.badges & mods) !== 0;
   return (who.badges & (mods | BADGE_VIP | BADGE_SUB)) !== 0;
+}
+
+/** Rows the back's chat page can show at most; only these are built. */
+const CHAT_ROWS = 12;
+const NO_QUEUE_ROW: QueueRow = { id: "", reason: "first", tag: "", name: "", text: "", viewerText: false, held: false };
+const NO_CHAT_ROW: ChatRow = { id: "", name: "", text: "", paid: false, tag: "", viewerText: false, held: false };
+
+/**
+ * Maps only items from..to-1 and fills the rest with a placeholder: the views read the length and the
+ * rows near the selection, and building every row (filter, wrap) is too slow on the bar.
+ */
+function windowed<T, R>(items: readonly T[], from: number, to: number, map: (item: T) => R, filler: R): R[] {
+  const out: R[] = new Array(items.length);
+  for (let i = 0; i < items.length; i++) out[i] = i >= from && i < to ? map(items[i]) : filler;
+  return out;
 }
 
 export async function start(): Promise<void> {
@@ -247,12 +262,15 @@ export async function start(): Promise<void> {
   const buildBack = (now: number): El[] => {
     const status = model.status(now);
     const chat = model.chat;
+    const onQueue = model.page === "queue";
+    const sel = Math.max(0, model.selected);
+    const bottom = chat.lines.length - 1 - Math.max(0, chat.offset);
     const view: BackView = {
       status: { channel: demo ? "" : settings.channel, conn: conn(), waiting: status.waiting, focus: model.focused, privacy: model.privacy },
       page: model.page,
-      queue: model.queue.map((q) => queueRow(q, clean, now, q.visibleAt)),
+      queue: onQueue ? windowed(model.queue, sel, sel + 3, (q) => queueRow(q, clean, now, q.visibleAt), NO_QUEUE_ROW) : [],
       selected: model.selected,
-      chat: chat.lines.map((l) => chatRow(l.event, clean, now, l.visibleAt)),
+      chat: onQueue ? [] : windowed(chat.lines, bottom - CHAT_ROWS, bottom + 1, (l) => chatRow(l.event, clean, now, l.visibleAt), NO_CHAT_ROW),
       chatOffset: chat.offset,
       newCount: chat.newCount,
       paused: chat.paused,
