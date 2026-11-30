@@ -13,3 +13,27 @@ Calls made during the build. `plan.md` is the source of truth for scope; `requir
 - **D7. No "set BUSY" feature.** Starting BUSY quits a running JS app (seen in the emulator). Start = hold is a focus mode inside the app: the front goes calm, sounds mute, events keep queuing.
 - **D8. One draw priority (50).** After an app draws at 90 its own priority-50 draws are refused with 409, so mixing priorities breaks the app.
 - **D9. Controls.** OK = handle the top queue item (a paid item plays "TY NAME" on the front). Long OK = clear all paid items. Wheel = scroll the queue, past the end the running chat page. Start = hold (focus) on and off. Long Start = privacy: hide all viewer text on both screens. Back = exit (long Back is the firmware's).
+
+## Parser and safety (core)
+
+- **D10. Backfill = `at <= cursor`.** `historical=1` is on every robotty line, so it is ignored. `at` is `rm-received-ts`, else `tmi-sent-ts`.
+- **D11. Gift bombs are tied by `msg-param-community-gift-id`** (fallback `msg-param-origin-id`). Recipient lines of a known bomb are dropped; if the summary fell into a poll gap they count as single gifts.
+- **D12. Tiers.** Bits 1/100/1000/5000/10000, gifts 1/5/10/20/50, raids 1/10/50/200/1000 viewers map to tiers 1 to 5. Prime and tier-1 subs are tier 2, tier-2 subs 3, tier-3 subs 4. Holds 4/6/8/10 s, tier 5 until OK (capped at 15 s). Colours are softened for webcams: grey, purple, teal, blue, soft red.
+- **D13. Word filter.** A small built-in list of severe slurs (stored rot13), whole-word matching after folding leetspeak, accents and Cyrillic/Greek look-alikes; user words from settings. Names are checked more strictly (a long blocked word anywhere in the name) and fall back to "a supporter". Text is masked before it is sanitised to ASCII.
+- **D14. Demo.** An 80 s looping script of raw IRC lines through the real parser: first-timer, mention, cheers at every tier, sub, resub, a mod `!tap` signal, a highlighted message, a 20-gift bomb, a raid of 250, a deleted message and a blocked word ("frak", added as a demo-only user word to show the setting working).
+
+## Model
+
+- **D15. Queue order:** mod signals on top, everything else oldest first. Every cheer is paid on the back, even below the front's minimum. Capped at 30; oldest non-paid items go first.
+- **D16. Front order:** tier-5 cards first, then thanks and focus notices, then by tier, oldest first. A card on screen is never interrupted unless its sender is timed out or banned.
+- **D17. Gifts by the same gifter within 10 s roll into one card** (amount rolls up, hold restarts).
+- **D18. Hold-back:** chat text appears on the back 2 s after it arrives, so a message deleted at once is never shown.
+- **D19. Clear chat keeps paid items** in the queue: supporters still deserve a thanks.
+- **D20. Focus (Start):** cards and sounds stop, the queue keeps filling; on release one "+N" card plays.
+- **D21. OK on a paid item plays "TY NAME"; long OK clears every paid item with one "TY ALL" card.**
+
+## Sources
+
+- **D22. robotty polling:** every 5 s, first request `limit=20` (backfill), then `limit=40&after=<cursor>`; `channel_not_joined` retries after 6 s; `channel_ignored` stops; errors back off 5/10/30/60 s, "offline" after 3. Channel names are normalised (URL, `#`, `@` stripped) and never repaired.
+- **D23. Inbox line format v1** (`docs/inbox-format.md`): `v1|kind|platform|id|login|display|amount|unit|text`, one file per batch in `/ext/data/in`, read oldest first and deleted. Files waiting at launch are backfill. A 403 means firmware 1.3.1: the inbox says "needs firmware 1.4.1".
+- **D24. Streamer.bot action** (`streamerbot/ChatTapInbox.cs`) posts one line per event to the bar's storage API. Argument names are best guesses until tested in Streamer.bot.
