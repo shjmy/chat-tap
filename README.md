@@ -1,140 +1,121 @@
 # Chat Tap
 
-Thank your supporters on camera, never miss a chatter
+**Thank your supporters on camera, never miss a chatter.** Chat Tap turns the [BUSY Bar](https://busy.app) into a Twitch companion for streamers. The colourful front display faces your webcam and celebrates every cheer, sub, gift bomb and raid with the supporter's name and pixel art. The back display faces you and keeps a "needs you" queue of paid messages, first-time chatters, mentions and mod signals, so nothing scrolls past unanswered. Press the wheel to mark one done, and the front says "THANK YOU" to that supporter, on camera.
 
-A JavaScript app for the BUSY Bar, generated from the BUSY JS app template.
+No account, no helper app, no API key: type your channel name and it works. With no channel set it plays a scripted demo, so you can try everything straight away.
 
-## Getting started
+![Chat Tap in BUSY Bar Emulator: a 1,000 Bits cheer on the front, the needs-you queue on the back, a thank-you card after OK, then a 20-gift bomb](assets/demo.gif)
+
+*Recorded in BUSY Bar Emulator in real time, demo mode: a 1,000 Bits cheer, the wheel pressed to work through the queue (a "THANK YOU" card for the supporter), then a 20-gift bomb.*
+
+## Why
+
+- **The camera sees the thank-you.** A supporter's name and amount light up on your desk in the colour of their tier, the moment it happens. Viewers see it on stream.
+- **The queue catches what chat buries.** A cheer's message, a first-timer's hello or a question for you is gone from chat in seconds. On the back it waits until you press OK.
+- **Safe on camera by design.** The front never shows text a viewer typed: only names, amounts and art. Names go through a word filter. Deleted messages and timed-out users disappear from both screens.
+- **Calm, not noisy.** One soft chime per supporter, none per message. Start puts it in focus mode when you need to concentrate.
+
+## Screenshots
+
+Front display (72x16, faces the camera, shown at 8x):
+
+| | |
+| --- | --- |
+| ![10,000 Bits: a red gem, GOLDENGOOSE, 10,000 BITS, with a red border](assets/front-cheer-10000.png) | Top tier: 10,000 Bits, held until you press OK |
+| ![A 20-gift bomb: a gift box, KINDKAI, x20 GIFTS](assets/front-gift-bomb.png) | A gift bomb is one card with a rolling count, not twenty |
+| ![1,000 Bits: a teal gem, LUNATIC_LAMP, 1,000 BITS](assets/front-cheer-1000.png) | Bits tiers follow Twitch's gem colours |
+| ![THANK YOU SPARKFAN with a pink heart](assets/front-thank-you.png) | After you press OK on a paid item |
+| ![A raid: a rocket, COZYCASTLE, RAID 250](assets/front-raid.png) | Raids |
+| ![A new sub: a star, BRAMBLEBEE, NEW SUB](assets/front-new-sub.png) | Subs and resubs (months) |
+| ![HELLO NEWBIENELL with a sprout](assets/front-first-timer.png) | A first-time chatter gets a quick hello |
+| ![Chat rain: coloured pixels falling and piling up, DEMO in the corner](assets/front-chat-rain.png) | Between moments, each chat message drops a pixel in the chatter's colour |
+
+Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's status bar):
+
+| | |
+| --- | --- |
+| ![The needs-you queue: a new sub from BrambleBee, then a 100 Bits cheer and a highlighted message](assets/back-queue.png) | The needs-you queue, oldest first, mod signals on top |
+| ![The running chat page: names and messages, PAUSED +1](assets/back-chat.png) | Turn past the queue for the running chat (pauses while you scroll back) |
+| ![Private mode: every message shows as (hidden)](assets/back-private.png) | Private mode hides every viewer's text on both screens |
+
+## Controls
+
+| Control | What it does |
+| --- | --- |
+| Wheel press (OK) | Mark the selected item done. On a cheer, sub, gift or raid the front says "THANK YOU, NAME" |
+| Wheel press, long | Mark every paid item done, with one "TY ALL" on the front |
+| Wheel turn | Move through the queue; past the end, the running chat (turn back to return) |
+| Start | Focus: the front goes calm and the chimes stop, the queue keeps filling. Press again to see "+N while away" |
+| Start, long press | Private: hide all viewer text on both screens (press again to show it) |
+| Back | Exit |
+
+## Setup
+
+Open the app's settings on the BUSY Bar or in its web interface:
+
+- **Twitch channel**: your channel name (or its URL). Empty plays the demo.
+- **Chat source**: *Twitch, no account needed* (default), *Streamer.bot inbox* (see below) or *Demo showreel*.
+- **Your name for mentions**: messages naming you go to the queue. Empty uses the channel name.
+- **Show supporter names on the front**: on by default. Off shows only the icon, the tier colour and the amount.
+- **Say hi to first-time chatters on the front**: on by default.
+- **Smallest cheer shown on the front**: in Bits. Smaller cheers still reach the queue.
+- **Show message text from**: everyone, subs/VIPs/mods only, or mods only. Other text shows as "(hidden)".
+- **Extra blocked words**: comma separated, added to the built-in filter.
+- **Sounds**: the chimes.
+
+The bar needs Wi-Fi for Twitch chat. Chat arrives a few seconds behind live, which is fine for a desk display.
+
+## What counts as a supporter
+
+| Event | Front card | Tiers (colour) |
+| --- | --- | --- |
+| Bits cheer | Gem, name, amount | 1, 100, 1,000, 5,000, 10,000 Bits (grey, purple, teal, blue, red) |
+| Sub, resub | Star, name, "NEW SUB" or months | Prime and tier 1, tier 2, tier 3 |
+| Gifted subs | Gift box, gifter, rolling count | 1, 5, 10, 20, 50 gifts |
+| Raid | Rocket, raider, viewers | 1, 10, 50, 200, 1,000 viewers |
+| First-time chatter | Sprout, "HELLO NAME" | |
+
+Bigger tiers hold longer (4 s up to 10 s) and get more effects: a flash, sparkles, a marching border, a colour sweep. The top tier stays until you press OK (15 s at most). When several arrive together they wait their turn, the biggest first, with a "+N" badge. Gifts from one gifter within 10 seconds join one card.
+
+## How it gets chat with no account
+
+The bar polls [recent-messages.robotty.de](https://recent-messages.robotty.de/), a free public service that keeps recent Twitch chat for any channel, every 5 seconds, asking only for lines it has not seen. The first request for a channel makes the service join it, so the first few seconds show "JOINING". History from before the app started fills the running chat but is never celebrated. If the service cannot be reached, the bar backs off (5, 10, 30, then 60 seconds) and says OFFLINE. A channel owner can opt their channel out of the service, and the app says so.
+
+Thanks to the service's maintainers for running it.
+
+## Streamer.bot inbox (optional)
+
+Streamers who already run [Streamer.bot](https://streamer.bot) can feed Chat Tap from it instead, with no delay. A small C# action posts each event to the bar's storage API, and Chat Tap reads it. This needs firmware 1.4.1 or later. Setup: [docs/streamerbot.md](docs/streamerbot.md). The line format is open, so any script can feed it too: [docs/inbox-format.md](docs/inbox-format.md).
+
+## Privacy
+
+Chat Tap sends one thing off the bar: the channel name, in its request to recent-messages.robotty.de (run in Germany; see its [privacy policy](https://recent-messages.robotty.de/privacy)). Chat is public, and the app keeps only the last 40 lines and the queue in memory; nothing is stored or sent anywhere else. With the Streamer.bot inbox, nothing leaves your network.
+
+## Build and test
+
+The project was made with BUSY Bar Emulator and runs in it with no device:
 
 ```sh
 npm install
-npm run build         # build the app into dist/io.github.shjmy.chattap.tgz
-npm run app:install   # install it on the BUSY Bar connected over USB
-npm run app:run       # launch the installed app
+npm run typecheck
+npm test              # 121 unit tests (Node 22+): parser, filter, queue, poller, inbox, views
+npm run build         # dist/io.github.shjmy.chattap.tgz
 ```
 
-The app's id is `io.github.shjmy.chattap`, set in `src/appmeta/manifest.json`. An id is `<namespace>.<app>`, at most 32 characters, made of Latin letters, digits, underscores, dashes, and dots, and not starting with a dot. If yours still says `app.example`, change it to your own namespace before publishing.
+Tested in BUSY Bar Emulator on firmware 1.3.1, 1.4.1 and 1.5.1, with a live channel, the demo and the inbox.
 
-## Layout
+Layout:
 
-`src/` is the app — everything in it is yours to edit.
+- `src/core/`: pure logic. `irc.ts` and `classify.ts` turn raw Twitch IRC lines into events, `filter.ts` and `text.ts` keep text safe, `model.ts` is the queue and the front's card order, `poller.ts` and `inbox.ts` are the two sources, `demo.ts` the scripted showreel.
+- `src/views/`: pure functions from state to display elements: `front.ts`, `back.ts`, `rain.ts`, `icons.ts` (pixel art as XPM).
+- `src/app/`: the parts that talk to the bar: the main loop, requests, input.
+- `docs/`: the plan, the platform research and every decision made during the build ([docs/decisions.md](docs/decisions.md)).
+- `tools/make-sounds.py`: makes the chimes.
 
-The entry point is `src/main.ts` (or `src/main.js`). The name is fixed: the build turns it into `scripts/main.js`, the file the BUSY Bar starts. Any imported modules are emitted as separate files alongside it in `scripts/`, unless `npm run build -- --bundle` inlines them.
+## AI usage
 
-`src/main.ts` is run from top to bottom, not imported: it starts the app by calling `main()` at the end and must not export anything. Imported modules can use standard exports.
+Chat Tap is AI-generated code, made through an AI workflow I designed and ran: a planning stage with a panel of AI personas (a small streamer, a big streamer, a moderator, a viewer, a contest judge and a pixel designer) that critiqued the idea, then a build split across Claude Code agents that checked each part in BUSY Bar Emulator. I chose the idea and directed each stage, and made the product calls: the screen split, names on the front, the licence. Claude Code (Anthropic) wrote the code, tests, docs, pixel art, chimes and screenshots. Every decision made during the build is logged in [docs/decisions.md](docs/decisions.md).
 
-```
-my-app/
-├── src/                          the app
-│   ├── main.ts                   the entry point: function main(), called at the end
-│   ├── appmeta/
-│   │   ├── manifest.json         id, name, version, api_version
-│   │   ├── settings.json         the settings screen — optional
-│   │   ├── icon_front_8x8.png    front icon, 8×8 color — optional
-│   │   └── icon_back_11x11.png   back icon, 11×11 grayscale — optional
-│   ├── images/
-│   ├── animations/
-│   └── sounds/
-├── shared/                       app-level helpers, imported as @shared/*
-```
+## License
 
-Both icons are optional; without them a default is used.
-
-## Resources
-
-Anything in `src/` that isn't a source file is copied into the package, sorted by what the BUSY Bar can read:
-
-| Extension | Destination |
-| --- | --- |
-| `.png` `.image` | `images/` |
-| `.anim` | `animations/` |
-| `.snd` | `sounds/` |
-| anything else | `resources/` |
-
-A file in `src/images`, `src/animations` or `src/sounds` keeps its folder as long as the BUSY Bar reads its format.
-
-`images/`, `animations/` and `sounds/` hold only those formats. An image, animation or sound in another format — `.jpg`, `.gif`, `.svg`, `.wav`, `.mp3` and the like — goes to `resources/`, and the build warns that the device cannot read it.
-
-Everything the app draws goes through the layout helpers in `@busy-app/busy-lib`: build a tree out of `row` / `column` / `stack`, hand it to `render()`, and send the result with `device.DisplayDraw()`. The screen is 72×16 pixels.
-
-## Input
-
-`listen("input", handler)` delivers the device keys: `ok`, `start` and `back` with a `press` / `release` / `short` / `long` / `repeat` action, and `encoder` with a `delta` of `1` or `-1`. It returns an unbind function.
-
-Use `short` as the default action for a button press: it fires once, after a normal press and release. `press` fires immediately on key down and is followed by `short`, so handling `press` as a tap can react twice. Use `long` and `repeat` for hold gestures.
-
-## Commands
-
-| Command | Description |
-| --- | --- |
-| `npm run build` | empties `dist/` and builds the package into `dist/io.github.shjmy.chattap.tgz` |
-| `npm run build -- --emit dir` | leaves the `io.github.shjmy.chattap/` folder instead of the `.tgz` |
-| `npm run build -- --emit both` | leaves the folder and the `.tgz` |
-| `npm run build -- --out <path>` | builds into `<path>` instead, replacing only this app's package there |
-| `npm run build -- --tgz-name <name>` | names the `.tgz`, e.g. `"{id}-{version}.tgz"` |
-| `npm run build -- --no-minify` | readable output, for debugging |
-| `npm run build -- --bundle` | inlines every module into one `main.js` |
-| `npm run build -- --addr <host>` | sets the BUSY Bar address the app connects to, `localhost` by default |
-| `npm run typecheck` | type-checks the app |
-| `npm run app:install` | installs `dist/io.github.shjmy.chattap.tgz` on the BUSY Bar; build it first with `npm run build` |
-| `npm run app:uninstall` | removes the app from the BUSY Bar, keeping its settings |
-| `npm run app:run` | launches the installed app |
-| `npm run app:stop` | quits the running app |
-
-The four `app:` commands talk to the BUSY Bar connected over USB. For a device connected over Wi-Fi, pass `--addr <host>` with its network IP address or hostname, and `--password <password>` if password protection is enabled:
-
-```sh
-npm run app:install -- --addr <host>
-npm run app:install -- --addr <host> --password <password>
-```
-
-## Build output
-
-The package folder is named after the app id:
-
-```
-dist/
-└── io.github.shjmy.chattap/
-    ├── appmeta/manifest.json
-    ├── scripts/main.js
-    └── images/ animations/ sounds/ resources/
-```
-
-By default the build packs that folder into `dist/io.github.shjmy.chattap.tgz`, with the folder itself at the root of the archive, and removes the folder; `--emit dir` keeps only the folder, `--emit both` keeps both. `--tgz-name` gives the archive another name; `{id}` and `{version}` in it are replaced with the manifest values.
-
-## Releasing
-
-Pushing a git tag matching the manifest `version` (e.g. `0.1.0`) builds the app and attaches `io.github.shjmy.chattap-<version>.tgz` to a GitHub release. The release notes open with the app's name, id, version and API version. The release fails when the tag differs from the manifest `version`.
-
-## Manifest
-
-`src/appmeta/manifest.json` carries the app's identity and a couple of knobs (see the [apps documentation](https://github.com/busy-app/busybar-firmware/blob/dev/documentation/JavaScript%20Applications.dox.md)):
-
-| Field | Description |
-| --- | --- |
-| `format_version` | manifest format, `1` — required |
-| `id` | up to 32 characters — required |
-| `name` | display name — required |
-| `version` | semver, e.g. `1.0.0` — required |
-| `api_version` | minimum BUSY Bar HTTP API version the app needs, e.g. `27.12.0` — required |
-| `description`, `author` | free form, default `""` |
-| `heap_size_kib` | memory for the app heap, 1–512, default 128 |
-| `debug` | when true, shown only in developer mode, default false |
-
-Raise `heap_size_kib` if the app runs out of memory.
-
-## Node version
-
-The app builds on Node 24 — the version in `.nvmrc` and the range `engines` allows. Node 26 breaks the build and is excluded. With `fnm` or `nvm` installed, `fnm use` / `nvm use` picks the right one up from `.nvmrc`.
-
-## Settings
-
-To give the app a settings screen, add `src/appmeta/settings.json` describing the fields, then read the stored values:
-
-```ts
-import { loadValues } from "@shared/settings";
-
-const values = await loadValues();
-```
-
-`loadValues()` asks the BUSY Bar, which answers with every field: the saved value, or the field's `default` from `settings.json`. It returns `null` only when the app has no settings file or the BUSY Bar did not answer.
+[MIT](LICENSE)
