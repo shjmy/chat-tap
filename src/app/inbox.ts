@@ -1,13 +1,13 @@
 // Reads the Streamer.bot / helper inbox: files that a feeder POSTs to the bar's storage API into this app's `in/`
-// folder (/ext/apps_data/js_apps/<app-id>/in/ from outside, /ext/data/in from inside the app). One file per call:
-// list the folder, read the oldest file, remove it, return its events. The app's loop calls pollInbox() every
+// folder (/ext/apps_data/js_apps/<app-id>/in/ from outside, /ext/data/in from inside the app). Each call lists the
+// folder, reads and removes the oldest few files, and returns their events. The app's loop calls pollInbox() every
 // INBOX_POLL_MS; no timers here, and one call at a time.
 //
 // App access to /api/storage needs firmware 1.4.1 (API 27.15.0). Firmware 1.3.1 answers 403: the status then says
 // "needs_firmware" and the reader stops. On 1.4.1 a refused path can hang fetch, so only these exact paths are used.
 
-import { parseInboxFile } from "../core/inbox.ts";
-import type { InboxEvent } from "../core/inbox.ts";
+import { isBackfillFile, isStaleFile, parseInboxFile, readFileList, startupMarks } from "../core/inbox.ts";
+import type { InboxEvent, StartupMarks } from "../core/inbox.ts";
 
 /** How often the app's loop should call pollInbox(). */
 export const INBOX_POLL_MS = 2000;
@@ -37,10 +37,16 @@ export interface InboxPoll {
   readonly error: string;
 }
 
-/** The files waiting when the app started; their events are history (backfill), never celebrated. */
-let startupFiles: string[] | null = null;
+/** Files to read per poll, so a burst of events (one file each) drains quickly. */
+export const FILES_PER_POLL = 8;
+/** Old files waiting at launch removed unread per poll. */
+const DROPS_PER_POLL = 20;
+
+/** What was waiting when the app started (history, never celebrated); set by the first listing. */
+let startup: StartupMarks | null = null;
 /** Recently handled files, so a file whose remove failed is not read twice. */
 const handled: string[] = [];
+const HANDLED_MEMORY = 16;
 let madeDir = false;
 let stopped = false;
 let lastStatus: InboxStatus = "starting";
@@ -53,8 +59,8 @@ export function inboxStatus(now: number = Date.now()): InboxStatus {
 }
 
 /**
- * One inbox step: list, read the oldest file, remove it. Returns null while a call is pending or after the reader
- * stopped. Never rejects.
+ * One inbox step: list, then read and remove up to FILES_PER_POLL of the oldest files. Returns null while a call is
+ * pending or after the reader stopped. Never rejects.
  */
 export async function pollInbox(now: number = Date.now()): Promise<InboxPoll | null> {
   if (stopped || busySince > 0) return null;
@@ -82,71 +88,50 @@ async function step(now: number): Promise<InboxPoll> {
   if (listRes.status !== 200) return finish("error", [], 0, `list HTTP ${listRes.status}`);
   const files = readFileList(await listRes.text());
 
-  if (startupFiles === null) startupFiles = files.slice(0, 64).map((f) => f.name);
-  const next = files.find((f) => !handled.includes(f.name)) ?? files.find((f) => handled.includes(f.name));
-  if (next === undefined) return finish("ok", [], 0, "");
+  if (startup === null) startup = startupMarks(files);
+  const marks = startup;
 
-  const path = `${DIR}/${next.name}`;
-  let events: InboxEvent[] = [];
+  const events: InboxEvent[] = [];
   let skipped = 0;
-  if (handled.includes(next.name)) {
-    // Read before but its remove failed: only try the remove again.
-  } else if (next.size > MAX_FILE_BYTES) {
-    console.error(`chattap inbox: ${next.name} is ${next.size} bytes, removed unread`);
-  } else {
-    const readRes = await fetch(`${API}/read?path=${path}`);
-    if (readRes.status === 403) return refused();
-    if (readRes.status !== 200) return finish("error", [], 0, `read HTTP ${readRes.status}`);
-    const backfill = startupFiles.includes(next.name);
-    const parsed = parseInboxFile(await readRes.text(), now, backfill);
-    events = parsed.events;
-    skipped = parsed.skipped;
+  let reads = 0;
+  let drops = 0;
+  let problem = "";
+  for (const file of files) {
+    const path = `${DIR}/${file.name}`;
+    if (isStaleFile(file.name, marks)) {
+      // A backlog from before launch: only the newest few are shown as history.
+      if (drops >= DROPS_PER_POLL) continue;
+      drops++;
+      const res = await fetch(`${API}/remove?path=${path}`, { method: "DELETE" });
+      if (res.status === 403) return refused();
+      continue;
+    }
+    if (reads >= FILES_PER_POLL) break;
+    reads++;
+    if (handled.includes(file.name)) {
+      // Read before but its remove failed: only try the remove again.
+    } else if (file.size > MAX_FILE_BYTES) {
+      console.error(`chattap inbox: ${file.name} is ${file.size} bytes, removed unread`);
+    } else {
+      const readRes = await fetch(`${API}/read?path=${path}`);
+      if (readRes.status === 403) return refused();
+      if (readRes.status !== 200) return finish("error", events, skipped, `read HTTP ${readRes.status}`);
+      const parsed = parseInboxFile(await readRes.text(), now, isBackfillFile(file.name, marks));
+      for (const ev of parsed.events) events.push(ev);
+      skipped += parsed.skipped;
+    }
+    remember(file.name);
+    const removeRes = await fetch(`${API}/remove?path=${path}`, { method: "DELETE" });
+    if (removeRes.status === 403) return refused();
+    if (removeRes.status === 200) forget(file.name);
+    else problem = `remove HTTP ${removeRes.status}`;
   }
-  remember(next.name);
-
-  const removeRes = await fetch(`${API}/remove?path=${path}`, { method: "DELETE" });
-  if (removeRes.status === 403) return refused();
-  if (removeRes.status === 200) forget(next.name);
-  return finish("ok", events, skipped, removeRes.status === 200 ? "" : `remove HTTP ${removeRes.status}`);
-}
-
-interface ListedFile {
-  readonly name: string;
-  readonly size: number;
-}
-
-/**
- * Files in the list reply, oldest first. Feeders name files `<unix-ms>[_<n>].txt`, so sort by the leading number,
- * then by name. Only names of [A-Za-z0-9._-] are taken, so a path built from one stays exact.
- */
-function readFileList(body: string): ListedFile[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return [];
-  }
-  const list = (parsed as { list?: unknown } | null)?.list;
-  if (!Array.isArray(list)) return [];
-  const files: ListedFile[] = [];
-  for (const item of list) {
-    const entry = item as { type?: unknown; name?: unknown; size?: unknown };
-    if (entry.type !== "file" || typeof entry.name !== "string") continue;
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(entry.name) || !entry.name.endsWith(".txt")) continue;
-    files.push({ name: entry.name, size: typeof entry.size === "number" ? entry.size : 0 });
-  }
-  files.sort((a, b) => leadingNumber(a.name) - leadingNumber(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return files;
-}
-
-function leadingNumber(name: string): number {
-  const match = /^\d+/.exec(name);
-  return match === null ? Number.MAX_SAFE_INTEGER : Number(match[0]);
+  return finish("ok", events, skipped, problem);
 }
 
 function remember(name: string): void {
   if (!handled.includes(name)) handled.push(name);
-  if (handled.length > 16) handled.shift();
+  if (handled.length > HANDLED_MEMORY) handled.shift();
 }
 
 function forget(name: string): void {

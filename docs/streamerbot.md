@@ -24,7 +24,8 @@ Under **Variables > Global Variables**, add (persisted):
 On the `Chat Tap` action's **Triggers** pane, right-click **Add** for each event you want:
 
 - Twitch: Cheer, Subscription, Resubscription, Gift Subscription, Gift Bomb, Raid, Follow, (Chat Message for the
-  running chat; skip it if you use the keyless Twitch source)
+  running chat; skip it if you use the keyless Twitch source. Each message is one file and the bar reads about four
+  a second, so on a very busy chat leave it off and let the inbox carry only the events)
 - YouTube: Super Chat, Super Sticker, New Sponsor, Membership Milestone, (Message)
 - Tips: Streamlabs Donation, StreamElements Tip, Ko-fi Donation
 

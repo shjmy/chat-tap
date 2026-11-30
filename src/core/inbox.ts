@@ -293,3 +293,76 @@ function cleanText(raw: string): string {
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
   return text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text;
 }
+
+// ---- the inbox folder ----
+
+/** At launch, only the newest this many waiting files are read (as history); older ones are removed unread. */
+export const STARTUP_KEEP = 20;
+
+export interface ListedFile {
+  readonly name: string;
+  readonly size: number;
+}
+
+/**
+ * Files in the storage API's list reply, oldest first. Feeders name files `<unix-ms>[_<n>].txt`, so sort by the
+ * leading number, then by name. Only names of [A-Za-z0-9._-] are taken, so a path built from one stays exact.
+ */
+export function readFileList(body: string): ListedFile[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return [];
+  }
+  const list = (parsed as { list?: unknown } | null)?.list;
+  if (!Array.isArray(list)) return [];
+  const files: ListedFile[] = [];
+  for (const item of list) {
+    const entry = item as { type?: unknown; name?: unknown; size?: unknown };
+    if (entry.type !== "file" || typeof entry.name !== "string") continue;
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(entry.name) || !entry.name.endsWith(".txt")) continue;
+    files.push({ name: entry.name, size: typeof entry.size === "number" ? entry.size : 0 });
+  }
+  files.sort((a, b) => leadingNumber(a.name) - leadingNumber(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return files;
+}
+
+/** The number a file name starts with, or MAX_SAFE_INTEGER when it has none. */
+export function leadingNumber(name: string): number {
+  const match = /^\d+/.exec(name);
+  return match === null ? Number.MAX_SAFE_INTEGER : Number(match[0]);
+}
+
+/**
+ * What the first listing at launch means for later files, kept as two numbers so a long backlog costs no memory.
+ * - backfillUpTo: files numbered up to this were waiting at launch: history, never celebrated (-1: none).
+ * - dropBelow: files numbered below this are older than the newest STARTUP_KEEP waiting ones: removed unread.
+ */
+export interface StartupMarks {
+  readonly backfillUpTo: number;
+  readonly dropBelow: number;
+}
+
+/** `files` sorted oldest first (readFileList). Files without a leading number are always treated as new. */
+export function startupMarks(files: readonly ListedFile[]): StartupMarks {
+  const numbers: number[] = [];
+  for (const f of files) {
+    const n = leadingNumber(f.name);
+    if (n !== Number.MAX_SAFE_INTEGER) numbers.push(n);
+  }
+  if (numbers.length === 0) return { backfillUpTo: -1, dropBelow: -1 };
+  return {
+    backfillUpTo: numbers[numbers.length - 1],
+    dropBelow: numbers.length > STARTUP_KEEP ? numbers[numbers.length - STARTUP_KEEP] : -1,
+  };
+}
+
+export function isBackfillFile(name: string, marks: StartupMarks): boolean {
+  const n = leadingNumber(name);
+  return n !== Number.MAX_SAFE_INTEGER && n <= marks.backfillUpTo;
+}
+
+export function isStaleFile(name: string, marks: StartupMarks): boolean {
+  return leadingNumber(name) < marks.dropBelow;
+}
