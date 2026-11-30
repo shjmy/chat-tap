@@ -1,0 +1,416 @@
+// The running app: feeds chat from the chosen source into the model, draws both screens, plays the
+// chimes and handles the buttons. Everything pure lives in src/core and src/views; this file owns
+// the timers, the input listener and the requests.
+
+import manifest from "../appmeta/manifest.json";
+import { clear, draw, play, readSettings } from "./api.ts";
+import { pollInbox, INBOX_POLL_MS, type InboxStatus } from "./inbox.ts";
+import { pollRobotty } from "./robotty.ts";
+import { Classifier, isMention, modSignal } from "../core/classify.ts";
+import { DEMO_BLOCKED_WORDS, DEMO_CHANNEL, DEMO_LOOP_MS, DEMO_SCRIPT, demoLine } from "../core/demo.ts";
+import { WordFilter } from "../core/filter.ts";
+import { toChatEvent } from "../core/inbox.ts";
+import { ChatModel, type SoundCue } from "../core/model.ts";
+import { createPoller, type PollerState, type PollStatus } from "../core/poller.ts";
+import { parseSettings } from "../core/settings.ts";
+import { sanitize } from "../core/text.ts";
+import { holdMs, tierForBits, tierForGift, tierForRaid, tierForSub } from "../core/tiers.ts";
+import {
+  BADGE_BROADCASTER,
+  BADGE_MOD,
+  BADGE_SUB,
+  BADGE_VIP,
+  type ChatEvent,
+  type PaidEvent,
+  type Settings,
+  type Tier,
+  type Who,
+} from "../core/types.ts";
+import { backScene, chatRow, queueRow, type BackView, type ConnState } from "../views/back.ts";
+import { diffScene, type El } from "../views/el.ts";
+import { frontScene, type FrontMode } from "../views/front.ts";
+import { addDrop, createRain, stepRain } from "../views/rain.ts";
+
+const APP = manifest.id;
+
+/** Frame pace while something moves; settled screens redraw about once a second. */
+const FRAME_MS = 125;
+const SETTLED_MS = 1000;
+/** Cards animate (entrance, flash, gift roll) for this long after they appear. */
+const CARD_ANIM_MS = 1500;
+/** The back is rebuilt about once a second while chat moves (it costs tens of ms); a button redraws it at once. */
+const BACK_MIN_MS = 1000;
+/** Chimes never overlap: at most one every this many ms. */
+const SOUND_GAP_MS = 900;
+/** A card that has been on screen this long is the "first time" "HI" card's hold. */
+const FIRST_HOLD_MS = 3000;
+
+const HIDDEN = "(hidden)";
+
+function report(tag: string): (e: unknown) => void {
+  return (e: unknown) => console.error(`chattap ${tag}: ${String((e as { message?: string } | null)?.message ?? e)}`);
+}
+
+function tierOf(ev: PaidEvent): Tier {
+  switch (ev.kind) {
+    case "cheer":
+      return tierForBits(ev.bits);
+    case "sub":
+      return tierForSub(ev.plan);
+    case "gift":
+      return tierForGift(ev.count);
+    case "raid":
+      return tierForRaid(ev.viewers);
+  }
+}
+
+/** Which chime a cue plays, or null for none. Thanks and focus notices are the streamer's own action: silent. */
+function soundFor(cue: SoundCue): string | null {
+  switch (cue.kind) {
+    case "first":
+      return "sounds/hi.snd";
+    case "mod":
+      return "sounds/mod.snd";
+    case "cheer":
+    case "sub":
+    case "gift":
+    case "raid":
+      return cue.tier >= 4 ? "sounds/fanfare.snd" : cue.tier === 3 ? "sounds/chime3.snd" : "sounds/chime.snd";
+    default:
+      return null;
+  }
+}
+
+/** Loudest first: the cue that wins when several arrive together. */
+function soundRank(cue: SoundCue): number {
+  if (cue.kind === "mod") return 100;
+  if (cue.kind === "first") return 1;
+  return cue.kind === "thanks" || cue.kind === "focus" ? 0 : 10 + cue.tier;
+}
+
+function connOf(status: PollStatus): ConnState {
+  switch (status) {
+    case "live":
+    case "stale":
+      return "live";
+    case "quiet":
+      return "quiet";
+    case "starting":
+    case "joining":
+      return "joining";
+    default:
+      return "offline";
+  }
+}
+
+function inboxConn(status: InboxStatus | null): ConnState {
+  if (status === null || status === "starting") return "joining";
+  return status === "ok" ? "live" : "offline";
+}
+
+/** Whether a chatter's text may be shown under the "show message text from" setting. */
+function textAllowed(who: Who, settings: Settings): boolean {
+  if (settings.textFrom === "everyone") return true;
+  const mods = BADGE_MOD | BADGE_BROADCASTER;
+  if (settings.textFrom === "mods") return (who.badges & mods) !== 0;
+  return (who.badges & (mods | BADGE_VIP | BADGE_SUB)) !== 0;
+}
+
+export async function start(): Promise<void> {
+  const settings = parseSettings(await readSettings(APP));
+  const demo = settings.source === "demo" || (settings.source === "twitch" && settings.channel === "");
+  const myName = demo ? DEMO_CHANNEL : settings.myName !== "" ? settings.myName : settings.channel;
+  const filter = new WordFilter(demo ? settings.blockedWords.concat(DEMO_BLOCKED_WORDS) : settings.blockedWords);
+  const classifier = new Classifier();
+
+  const model = new ChatModel({
+    settings,
+    tierOf,
+    holdMs: (tier, kind) => (kind === "first" ? FIRST_HOLD_MS : holdMs(tier)),
+    isMention: (text) => isMention(text, myName),
+    modSignal: (msg) => modSignal(msg) !== null,
+  });
+
+  const rain = createRain(Date.now() & 0xffff);
+  console.log(`chattap: start ${demo ? "demo" : settings.source} ${settings.channel}`);
+
+  // ---- sources ----
+
+  let poller: PollerState | null = settings.source === "twitch" && !demo ? createPoller(settings.channel, Date.now()) : null;
+  let pollStatus: PollStatus = "starting";
+  let inboxState: InboxStatus | null = null;
+  let nextInboxAt = 0;
+  let demoStart = Date.now();
+  let demoLoop = 0;
+  let demoIndex = 0;
+
+  /** Names go through the word filter once, as events arrive, so both screens get the safe name. */
+  const safeWho = (who: Who): Who => {
+    const name = filter.safeName(who.name);
+    return name === who.name ? who : { login: who.login, name, color: who.color, badges: who.badges };
+  };
+
+  const ingest = (ev: ChatEvent | null, now: number): void => {
+    if (ev === null) return;
+    if (ev.kind === "deleted" || ev.kind === "cleared") {
+      model.ingest(ev, now);
+      return;
+    }
+    const who = safeWho(ev.who);
+    model.ingest(who === ev.who ? ev : { ...ev, who }, now);
+    backDirty = true;
+  };
+
+  const pumpDemo = (now: number): void => {
+    while (now - demoStart >= DEMO_SCRIPT[demoIndex].afterMs) {
+      ingest(classifier.classify(demoLine(demoIndex, now, demoLoop), { myName, cursor: 0, now }), now);
+      demoIndex++;
+      if (demoIndex >= DEMO_SCRIPT.length) {
+        demoIndex = 0;
+        demoLoop++;
+        demoStart += DEMO_LOOP_MS;
+      }
+    }
+  };
+
+  const pumpTwitch = (now: number): void => {
+    if (poller === null) return;
+    void pollRobotty(poller, now)
+      .then((step) => {
+        if (step === null) return;
+        poller = step.state;
+        if (step.status !== pollStatus) backDirty = true;
+        pollStatus = step.status;
+        const t = Date.now();
+        // The first reply is history from before launch: it only fills the running chat.
+        const cursor = step.backfill ? Number.MAX_SAFE_INTEGER : 0;
+        for (const line of step.lines) ingest(classifier.classify(line, { myName, cursor, now: t }), t);
+      })
+      .catch(report("poll"));
+  };
+
+  const pumpInbox = (now: number): void => {
+    if (now < nextInboxAt) return;
+    nextInboxAt = now + INBOX_POLL_MS;
+    void pollInbox(now)
+      .then((result) => {
+        if (result === null) return;
+        if (result.status !== inboxState) backDirty = true;
+        inboxState = result.status;
+        const t = Date.now();
+        for (const e of result.events) ingest(toChatEvent(e), t);
+      })
+      .catch(report("inbox"));
+  };
+
+  // ---- drawing ----
+
+  let drawnFront: El[] = [];
+  let drawnBack: El[] = [];
+  let nextBack: El[] = [];
+  let drawing = false;
+  let lastFrontAt = 0;
+  let lastBackAt = 0;
+  let backDirty = true;
+  /** A button was pressed: redraw the back on the next frame. */
+  let pressed = false;
+  let lastSoundAt = 0;
+  let lastStep = Date.now();
+  let shownId = "";
+  let shownAmount = 0;
+  let rollFrom = 0;
+  let rollAt = 0;
+
+  // Cleaning (word filter, ASCII) is slow on the bar, so each message is cleaned once.
+  const cleaned = new Map<string, string>();
+  const clean = (raw: string, ev: { id: string; who: Who }): string => {
+    let text = cleaned.get(ev.id);
+    if (text === undefined) {
+      if (cleaned.size >= 120) cleaned.clear();
+      text = cleanText(raw, ev);
+      cleaned.set(ev.id, text);
+    }
+    return text;
+  };
+  const cleanText = (raw: string, ev: { who: Who }): string => {
+    if (!textAllowed(ev.who, settings)) return HIDDEN;
+    // A mod's "!tap mic is muted" reads as "mic is muted" next to its MOD tag.
+    const mod = (ev.who.badges & (BADGE_MOD | BADGE_BROADCASTER)) !== 0 && raw.slice(0, 5).toLowerCase() === "!tap ";
+    return sanitize(filter.mask(mod ? raw.slice(5) : raw));
+  };
+
+  const conn = (): ConnState => {
+    if (demo) return "demo";
+    return settings.source === "inbox" ? inboxConn(inboxState) : connOf(pollStatus);
+  };
+
+  const buildBack = (now: number): El[] => {
+    const status = model.status(now);
+    const chat = model.chat;
+    const view: BackView = {
+      status: { channel: demo ? "" : settings.channel, conn: conn(), waiting: status.waiting, focus: model.focused, privacy: model.privacy },
+      page: model.page,
+      queue: model.queue.map((q) => queueRow(q, clean, now, q.visibleAt)),
+      selected: model.selected,
+      chat: chat.lines.map((l) => chatRow(l.event, clean, now, l.visibleAt)),
+      chatOffset: chat.offset,
+      newCount: chat.newCount,
+      paused: chat.paused,
+      chatPerMinute: status.chatPerMinute,
+    };
+    return backScene(view, now).elements;
+  };
+
+  const buildFront = (now: number): { elements: El[]; moving: boolean } => {
+    const card = model.currentCard;
+    if (card !== null && card.id !== shownId) {
+      shownId = card.id;
+      shownAmount = card.amount;
+      rollFrom = 0;
+    } else if (card !== null && card.amount !== shownAmount) {
+      // A gift bomb grew while on screen: roll the counter from the old value.
+      rollFrom = shownAmount;
+      rollAt = now;
+      shownAmount = card.amount;
+    }
+    if (card === null) shownId = "";
+    const age = card === null ? 0 : now - (model.currentShownAt ?? now);
+    const mode: FrontMode = demo ? "demo" : conn() === "offline" ? "offline" : "live";
+    const elements = frontScene(
+      {
+        card,
+        cardAgeMs: age,
+        waiting: model.pendingCount,
+        rollFrom: rollFrom > 0 ? rollFrom : undefined,
+        rollAgeMs: rollFrom > 0 ? now - rollAt : undefined,
+        rain,
+        mode,
+        chatActive: model.status(now).chatPerMinute > 0,
+        channel: demo ? "" : settings.channel,
+        hasChat: rain.dropped > 0 || model.chat.lines.length > 0,
+      },
+      now,
+    ).elements;
+    const moving =
+      card === null ? rain.falling.length > 0 : age < CARD_ANIM_MS || card.tier >= 4 || (rollFrom > 0 && now - rollAt < CARD_ANIM_MS);
+    return { elements, moving };
+  };
+
+  const playSounds = (now: number): void => {
+    const cues = model.drainSounds();
+    if (cues.length === 0 || now - lastSoundAt < SOUND_GAP_MS) return;
+    let best = cues[0];
+    for (const c of cues) if (soundRank(c) > soundRank(best)) best = c;
+    const path = soundFor(best);
+    if (path === null) return;
+    lastSoundAt = now;
+    void play(APP, path).catch(report("sound"));
+  };
+
+  let frontMoving = true;
+
+  const frame = (): void => {
+    const now = Date.now();
+    if (demo) pumpDemo(now);
+    else if (settings.source === "inbox") pumpInbox(now);
+    else pumpTwitch(now);
+
+    if (model.tick(now)) {
+      backDirty = true;
+      lastFrontAt = 0;
+    }
+    for (const d of model.drainRain()) addDrop(rain, d.color, d.big);
+    stepRain(rain, now - lastStep);
+    lastStep = now;
+    if (settings.sound) playSounds(now);
+    else model.drainSounds();
+
+    if (drawing) return;
+    const frontDue = frontMoving || rain.falling.length > 0 || now - lastFrontAt >= SETTLED_MS;
+    // While a card enters the front gets every frame; the back waits unless a button was pressed.
+    const entering = model.currentCard !== null && now - (model.currentShownAt ?? now) < CARD_ANIM_MS;
+    const backDue = pressed || (!entering && (backDirty || now - lastBackAt >= SETTLED_MS) && now - lastBackAt >= BACK_MIN_MS);
+    if (!frontDue && !backDue) return;
+
+    let front = drawnFront;
+    if (frontDue) {
+      const built = buildFront(now);
+      front = built.elements;
+      frontMoving = built.moving;
+      lastFrontAt = now;
+    }
+    if (backDue) {
+      nextBack = buildBack(now);
+      backDirty = false;
+      pressed = false;
+      lastBackAt = now;
+    }
+    const back = backDue ? nextBack : drawnBack;
+    const f = diffScene(drawnFront, front);
+    const b = diffScene(drawnBack, back);
+    const toDraw = f.draw.concat(b.draw);
+    const toClear = f.clear.concat(b.clear);
+    if (toDraw.length === 0 && toClear.length === 0) return;
+
+    drawing = true;
+    const work = async (): Promise<void> => {
+      if (toClear.length > 0) await clear(APP, toClear);
+      if (toDraw.length > 0) await draw(APP, toDraw);
+    };
+    work()
+      .then(() => {
+        drawnFront = front;
+        drawnBack = back;
+      })
+      .catch((e: unknown) => {
+        // The screen is in an unknown state: send everything again next frame.
+        drawnFront = [];
+        drawnBack = [];
+        backDirty = true;
+        report("draw")(e);
+      })
+      .then(() => {
+        drawing = false;
+      });
+  };
+
+  const safeFrame = (): void => {
+    try {
+      frame();
+    } catch (e) {
+      report("frame")(e);
+    }
+  };
+
+  const timer = setInterval(safeFrame, FRAME_MS);
+  safeFrame();
+
+  // ---- buttons ----
+
+  let stopped = false;
+  const unbind = listen("input", (event) => {
+    if (stopped) return;
+    const now = Date.now();
+    if (event.key === "encoder") {
+      model.scroll(event.delta > 0 ? 1 : -1);
+    } else if (event.key === "ok" && event.action === "short") {
+      model.handleTop(now);
+    } else if (event.key === "ok" && event.action === "long") {
+      model.clearPaid(now);
+    } else if (event.key === "start" && event.action === "short") {
+      model.setFocus(!model.focused, now);
+    } else if (event.key === "start" && event.action === "long") {
+      model.setPrivate(!model.privacy);
+    } else if (event.key === "back" && event.action === "short") {
+      stopped = true;
+      clearInterval(timer);
+      // Not detached inside the handler itself: the app would stop while this callback runs.
+      setTimeout(unbind, 0);
+      return;
+    } else {
+      return;
+    }
+    pressed = true;
+    lastFrontAt = 0;
+  });
+}

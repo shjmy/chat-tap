@@ -16,7 +16,7 @@ export const MAX_FILE_BYTES = 8 * 1024;
 /** A call pending for longer than this is reported as "stuck" by inboxStatus(). */
 export const STUCK_AFTER_MS = 15000;
 
-const API = "http://localhost/api/storage";
+const API = `http://${__BUSY_ADDR__}/api/storage`;
 const DIR = "/ext/data/in";
 
 /**
