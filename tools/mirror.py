@@ -108,10 +108,15 @@ class BarScreen:
             return status, body
 
 
-def make_handler(screen: BarScreen):
+def make_handler(screen: BarScreen, port: int):
+    allowed_hosts = ("127.0.0.1:%d" % port, "localhost:%d" % port)
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path == "/" or self.path.startswith("/?"):
+            # Answer only to this computer's own address, so a web page can't reach it by DNS rebinding.
+            if self.headers.get("Host", "") not in allowed_hosts:
+                self.reply(403, "text/plain", b"forbidden")
+            elif self.path == "/" or self.path.startswith("/?"):
                 self.reply(200, "text/html; charset=utf-8", PAGE.encode())
             elif self.path in ("/screen?display=0", "/screen?display=1"):
                 status, body = screen.get(self.path[-1])
@@ -142,7 +147,7 @@ def main():
     args = ap.parse_args()
 
     bar = args.bar.removeprefix("http://").rstrip("/")
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(BarScreen(bar, args.token)))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(BarScreen(bar, args.token), args.port))
     url = "http://127.0.0.1:%d/" % args.port
     print("Chat Tap mirror: %s  (bar %s, Ctrl+C to stop)" % (url, bar))
     if not args.no_open:
