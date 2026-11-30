@@ -37,3 +37,12 @@ Calls made during the build. `plan.md` is the source of truth for scope; `requir
 - **D22. robotty polling:** every 5 s, first request `limit=20` (backfill), then `limit=40&after=<cursor>`; `channel_not_joined` retries after 6 s; `channel_ignored` stops; errors back off 5/10/30/60 s, "offline" after 3. Channel names are normalised (URL, `#`, `@` stripped) and never repaired.
 - **D23. Inbox line format v1** (`docs/inbox-format.md`): `v1|kind|platform|id|login|display|amount|unit|text`, one file per batch in `/ext/data/in`, read oldest first and deleted. Files waiting at launch are backfill. A 403 means firmware 1.3.1: the inbox says "needs firmware 1.4.1".
 - **D24. Streamer.bot action** (`streamerbot/ChatTapInbox.cs`) posts one line per event to the bar's storage API. Argument names are best guesses until tested in Streamer.bot.
+
+## App wiring (2026-11-30)
+
+- **D25. Speed budget.** The bar's JS is slow: the word filter and wrapping cost milliseconds per line. Each message is cleaned once (cache by id), the back builds only the rows it shows, it is rebuilt about once a second (at once after a button), and it waits while a card enters so the entrance gets every frame. Measured on a busy live channel: front about 15 ms, back about 45 ms, one draw request about 45 ms.
+- **D26. Chimes are our own** (`tools/make-sounds.py`, sine bells, raw 16-bit 44.1 kHz): `hi` for first-timers, `chime` for tiers 1-2, `chime3` for tier 3, `fanfare` for tiers 4-5, `mod` for mod signals. At most one every 0.9 s; the loudest cue wins. Thanks and focus notices are silent.
+- **D27. A mod's `!tap` text is shown without the prefix** next to its MOD tag.
+- **D28. Offline does not switch to the demo.** The back says OFFLINE and polling keeps backing off; mixing scripted events into a real queue would be confusing.
+- **D29. Tested** on firmware 1.3.1, 1.4.1 and 1.5.1 with a live channel, the demo, and the inbox (curl into the emulator's storage). The inbox works on 1.5.1 with `api_version` 27.14.0.
+- **D30. Inbox tips, follows and memberships are read but not shown yet** (`toChatEvent` drops them). Cheers, subs, gifts, raids and chat from the inbox work.
