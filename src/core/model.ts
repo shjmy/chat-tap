@@ -36,6 +36,8 @@ import { BADGE_BROADCASTER, BADGE_MOD, DEFAULT_SETTINGS } from "./types.ts";
 export const HOLD_BACK_MS = 2000;
 /** Lines kept in the running chat ring. */
 export const CHAT_RING_SIZE = 40;
+/** Scrolling back stops when this many lines still fill the chat page. */
+export const CHAT_PAGE_LINES = 6;
 /** Items kept in the needs-you queue. Overflow drops the oldest non-paid item first. */
 export const QUEUE_CAP = 30;
 /** Front cards waiting behind the current one. Overflow drops the least important and is counted. */
@@ -773,7 +775,7 @@ export class ChatModel {
   }
 
   private clampChatOffset(): void {
-    const max = Math.max(0, this.ring.length - 1);
+    const max = Math.max(0, this.ring.length - CHAT_PAGE_LINES);
     if (this.chatOffset > max) this.chatOffset = max;
     if (this.chatNew > this.chatOffset) this.chatNew = this.chatOffset;
   }
@@ -789,7 +791,7 @@ export class ChatModel {
       }
       return;
     }
-    if (this.chatOffset < this.ring.length - 1) this.chatOffset++;
+    if (this.chatOffset < this.ring.length - CHAT_PAGE_LINES) this.chatOffset++;
   }
 
   private stepBack(): void {

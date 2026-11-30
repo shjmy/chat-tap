@@ -8,6 +8,7 @@ import {
   MAX_HOLD_MS,
   PENDING_CAP,
   QUEUE_CAP,
+  CHAT_PAGE_LINES,
   RAIN_CAP,
   THANKS_HOLD_MS,
   type ModelOptions,
@@ -449,7 +450,7 @@ test("wheel: queue items, then the chat page, then older chat; back again", () =
   const m = makeModel();
   m.ingest(chat("a", "streamer 1"), T0);
   m.ingest(chat("b", "streamer 2"), T0);
-  for (let i = 0; i < 5; i++) m.ingest(chat(`x${i}`, `line ${i}`), T0);
+  for (let i = 0; i < 12; i++) m.ingest(chat(`x${i}`, `line ${i}`), T0);
   assert.equal(m.page, "queue");
   m.scroll(1);
   assert.equal(m.selected, 1);
@@ -460,7 +461,8 @@ test("wheel: queue items, then the chat page, then older chat; back again", () =
   assert.equal(m.chat.offset, 3);
   assert.equal(m.chat.paused, true);
   m.scroll(100);
-  assert.equal(m.chat.offset, m.chat.lines.length - 1);
+  // Stops while the oldest lines still fill the page.
+  assert.equal(m.chat.offset, m.chat.lines.length - CHAT_PAGE_LINES);
   m.scroll(-100);
   assert.equal(m.page, "queue");
   assert.equal(m.selected, 0);
