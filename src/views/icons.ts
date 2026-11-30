@@ -15,7 +15,7 @@ export interface Shade {
 }
 
 /** Colours for cards that are not about money. */
-const KIND_MAIN: Partial<Record<CardKind, string>> = {
+export const KIND_MAIN: Partial<Record<CardKind, string>> = {
   first: "#7CE05A", // sprout green
   thanks: "#FF7AA8", // heart pink
   mod: "#FFB02E", // warning amber
