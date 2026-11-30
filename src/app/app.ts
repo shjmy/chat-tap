@@ -46,6 +46,8 @@ const SOUND_GAP_MS = 900;
 const FIRST_HOLD_MS = 3000;
 
 const HIDDEN = "(hidden)";
+/** Cheermote words in a cheer's text, such as "Cheer100" or "Kappa5000". */
+const CHEERMOTE = /(^|\s)[A-Za-z]+\d+(?=\s|$)/g;
 
 function report(tag: string): (e: unknown) => void {
   return (e: unknown) => console.error(`chattap ${tag}: ${String((e as { message?: string } | null)?.message ?? e)}`);
@@ -238,7 +240,7 @@ export async function start(): Promise<void> {
 
   // Cleaning (word filter, ASCII) is slow on the bar, so each message is cleaned once.
   const cleaned = new Map<string, string>();
-  const clean = (raw: string, ev: { id: string; who: Who }): string => {
+  const clean = (raw: string, ev: { id: string; kind: string; who: Who }): string => {
     let text = cleaned.get(ev.id);
     if (text === undefined) {
       if (cleaned.size >= 120) cleaned.clear();
@@ -247,8 +249,10 @@ export async function start(): Promise<void> {
     }
     return text;
   };
-  const cleanText = (raw: string, ev: { who: Who }): string => {
+  const cleanText = (raw: string, ev: { kind: string; who: Who }): string => {
     if (!textAllowed(ev.who, settings)) return HIDDEN;
+    // "Cheer100 great run" -> "great run": the amount is already in the tag.
+    if (ev.kind === "cheer") raw = raw.replace(CHEERMOTE, " ");
     // A mod's "!tap mic is muted" reads as "mic is muted" next to its MOD tag.
     const mod = (ev.who.badges & (BADGE_MOD | BADGE_BROADCASTER)) !== 0 && raw.slice(0, 5).toLowerCase() === "!tap ";
     return sanitize(filter.mask(mod ? raw.slice(5) : raw));
