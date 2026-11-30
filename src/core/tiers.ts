@@ -1,6 +1,6 @@
 // Tiers 1 (smallest) to 5 (largest) for paid events, and the one table of tier colours and hold
 // times every view uses. Pure: no device calls.
-import type { SubPlan, Tier } from "./types.ts";
+import type { PaidEvent, SubPlan, Tier } from "./types.ts";
 
 export interface TierStyle {
   /** Bits-gem colour as "#RRGGBBAA", softened so it does not bloom on webcams. */
@@ -69,4 +69,18 @@ export function tierForRaid(viewers: number): Tier {
   if (viewers >= 50) return 3;
   if (viewers >= 10) return 2;
   return 1;
+}
+
+/** The tier of any paid event. */
+export function tierOf(ev: PaidEvent): Tier {
+  switch (ev.kind) {
+    case "cheer":
+      return tierForBits(ev.bits);
+    case "sub":
+      return tierForSub(ev.plan);
+    case "gift":
+      return tierForGift(ev.count);
+    case "raid":
+      return tierForRaid(ev.viewers);
+  }
 }

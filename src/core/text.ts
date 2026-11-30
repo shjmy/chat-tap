@@ -142,35 +142,3 @@ export function truncate(text: string, n: number): string {
   return n === 1 ? "~" : text.slice(0, n - 1) + "~";
 }
 
-/**
- * Word-wrap into at most maxLines lines of at most cols characters. A word longer than a line starts
- * a new line and is hard-broken. When the text does not fit, the last line ends with "~".
- * Expects sanitised text (single spaces).
- */
-export function wrap(text: string, cols: number, maxLines: number): string[] {
-  const lines: string[] = [];
-  if (cols <= 0 || maxLines <= 0) return lines;
-  let line = "";
-  const words = text.split(" ");
-  for (let w = 0; w < words.length && lines.length <= maxLines; w++) {
-    let word = words[w];
-    if (word === "") continue;
-    if (line !== "" && line.length + 1 + word.length <= cols) {
-      line += " " + word;
-      continue;
-    }
-    if (line !== "") lines.push(line);
-    while (word.length > cols) {
-      lines.push(word.slice(0, cols));
-      word = word.slice(cols);
-    }
-    line = word;
-  }
-  if (line !== "") lines.push(line);
-  if (lines.length <= maxLines) return lines;
-
-  const shown = lines.slice(0, maxLines);
-  const last = shown[maxLines - 1];
-  shown[maxLines - 1] = last.length >= cols ? last.slice(0, cols - 1) + "~" : last + "~";
-  return shown;
-}

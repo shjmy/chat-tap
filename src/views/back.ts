@@ -5,8 +5,8 @@
 // Texts arrive already sanitised and filtered (printable ASCII); the view only wraps and places them.
 
 import { makeXpm } from "./icons.ts";
-import type { CardKind, ChatMessage, Cheer, NeedItem, NeedReason, PaidEvent, Sub, Tier } from "../core/types.ts";
-import { tierForBits, tierForGift, tierForRaid, tierForSub } from "../core/tiers.ts";
+import type { CardKind, ChatMessage, Cheer, NeedItem, NeedReason, PaidEvent, Sub } from "../core/types.ts";
+import { tierOf } from "../core/tiers.ts";
 import type { Ticker } from "./front.ts";
 import { BACK_USABLE_W as W, LINE, compact, fit, grey, rect, text, textWidth, thousands, wrap, type El, type Font, type Scene } from "./el.ts";
 
@@ -178,7 +178,7 @@ export function tickerOf(item: NeedItem, row: QueueRow, others: number, privacy:
     item.reason === "paid" && ev.kind !== "chat" ? ev.kind : item.reason === "mod" ? "mod" : item.reason === "first" ? "first" : "logo";
   return {
     icon,
-    tier: tickerTier(ev),
+    tier: ev.kind === "chat" ? 1 : tierOf(ev),
     tag: tickerTag(item, row.tag),
     name: row.name,
     text: shown(row, row.viewerText, privacy),
@@ -205,20 +205,6 @@ function tickerTag(item: NeedItem, backTag: string): string {
   }
 }
 
-function tickerTier(ev: ChatMessage | PaidEvent): Tier {
-  switch (ev.kind) {
-    case "cheer":
-      return tierForBits(ev.bits);
-    case "sub":
-      return tierForSub(ev.plan);
-    case "gift":
-      return tierForGift(ev.count);
-    case "raid":
-      return tierForRaid(ev.viewers);
-    default:
-      return 1;
-  }
-}
 
 // ---- scene ----
 
@@ -393,6 +379,3 @@ function chatPage(view: BackView, out: El[]): void {
     out.push(t("b.pause", W - 1, 80 - 6, label, "tiny", C_BLACK, "top_right", 4));
   }
 }
-
-/** Every id the back can draw (chat lines are b.c0..b.c6 with "n" and ".box" variants). */
-export const BACK_ID_PREFIX = "b.";

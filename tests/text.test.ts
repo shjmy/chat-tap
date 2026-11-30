@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asciiName, isPrintableAscii, sanitize, truncate, wrap } from "../src/core/text.ts";
+import { asciiName, isPrintableAscii, sanitize, truncate } from "../src/core/text.ts";
 
 test("asciiName falls back to the login for non-ASCII or empty display names", () => {
   assert.equal(asciiName("CoolCat", "coolcat"), "CoolCat");
@@ -38,14 +38,3 @@ test("truncate", () => {
   assert.equal(truncate("ab", 0), "");
 });
 
-test("wrap: words, hard breaks and the cut marker", () => {
-  assert.deepEqual(wrap("the quick brown fox", 10, 3), ["the quick", "brown fox"]);
-  assert.deepEqual(wrap("abcdefghijklmnop", 6, 4), ["abcdef", "ghijkl", "mnop"]);
-  assert.deepEqual(wrap("one two three four five six", 9, 2), ["one two", "three~"]);
-  assert.deepEqual(wrap("aaaaaaaaa bbbbbbbbb ccc", 9, 2), ["aaaaaaaaa", "bbbbbbbb~"]);
-  assert.deepEqual(wrap("", 10, 2), []);
-  assert.deepEqual(wrap("fits", 10, 1), ["fits"]);
-  for (const line of wrap("lorem ipsum dolor sit amet consectetur adipiscing elit", 12, 3)) {
-    assert.ok(line.length <= 12, line);
-  }
-});

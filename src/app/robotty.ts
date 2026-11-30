@@ -7,11 +7,6 @@ import type { PollerState, PollStep } from "../core/poller.ts";
 
 let inFlight = false;
 
-/** True while a request is pending. */
-export function isRobottyBusy(): boolean {
-  return inFlight;
-}
-
 /**
  * Sends the next request if it is due and none is pending, and returns the poller's step (new state, raw IRC
  * lines, status). Never rejects: network failures become an onError() step.

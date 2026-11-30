@@ -421,6 +421,3 @@ function fxLayer(tier: Tier, age: number, iconX: number, textEnd: number, shade:
   return { id: "f.bg", type: "xpmbitmap", data: palette + rows.join("\n"), x: 0, y: 0, align: "top_left", z_index: 0, display: "front" };
 }
 
-/** Every id the front can draw, for a full clear. */
-export const FRONT_IDS = ["f.bg", "f.icon", "f.l1", "f.l2", "f.pre", "f.big", "f.unit", "f.badge.box", "f.badge", "f.mark", "f.band", "f.cover", "f.edge"];
-

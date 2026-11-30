@@ -5,6 +5,7 @@
 // Pure: no device, fetch or timers. Bad lines are skipped, never thrown on.
 
 import type { ChatEvent, SubPlan, Who } from "./types.ts";
+import { asciiName } from "./text.ts";
 
 /** Lines read from one file; the rest are dropped. */
 export const MAX_LINES_PER_FILE = 50;
@@ -279,9 +280,7 @@ function makeWho(loginRaw: string, displayRaw: string): Who {
   let login = asLogin(loginRaw);
   if (login === "") login = asLogin(displayRaw);
   if (login === "") login = "viewer";
-  const display = displayRaw.trim();
-  const name = display !== "" && isPrintableAscii(display) ? display.slice(0, MAX_NAME_LENGTH) : login;
-  return { login, name, color: null, badges: 0 };
+  return { login, name: asciiName(displayRaw, login).slice(0, MAX_NAME_LENGTH), color: null, badges: 0 };
 }
 
 function asLogin(raw: string): string {
@@ -293,8 +292,4 @@ function cleanText(raw: string): string {
   // eslint-disable-next-line no-control-regex
   const text = raw.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
   return text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text;
-}
-
-function isPrintableAscii(s: string): boolean {
-  return /^[\x20-\x7e]+$/.test(s);
 }

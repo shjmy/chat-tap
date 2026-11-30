@@ -14,16 +14,14 @@ import { ChatModel, type SoundCue } from "../core/model.ts";
 import { createPoller, type PollerState, type PollStatus } from "../core/poller.ts";
 import { parseSettings } from "../core/settings.ts";
 import { sanitize } from "../core/text.ts";
-import { holdMs, tierForBits, tierForGift, tierForRaid, tierForSub } from "../core/tiers.ts";
+import { holdMs, tierOf } from "../core/tiers.ts";
 import {
   BADGE_BROADCASTER,
   BADGE_MOD,
   BADGE_SUB,
   BADGE_VIP,
   type ChatEvent,
-  type PaidEvent,
   type Settings,
-  type Tier,
   type Who,
 } from "../core/types.ts";
 import { backScene, chatRow, queueRow, tickerOf, type BackView, type ChatRow, type ConnState, type QueueRow } from "../views/back.ts";
@@ -51,19 +49,6 @@ const CHEERMOTE = /(^|\s)[A-Za-z]+\d+(?=\s|$)/g;
 
 function report(tag: string): (e: unknown) => void {
   return (e: unknown) => console.error(`chattap ${tag}: ${String((e as { message?: string } | null)?.message ?? e)}`);
-}
-
-function tierOf(ev: PaidEvent): Tier {
-  switch (ev.kind) {
-    case "cheer":
-      return tierForBits(ev.bits);
-    case "sub":
-      return tierForSub(ev.plan);
-    case "gift":
-      return tierForGift(ev.count);
-    case "raid":
-      return tierForRaid(ev.viewers);
-  }
 }
 
 /** Which chime a cue plays, or null for none. Thanks and focus notices are the streamer's own action: silent. */

@@ -8,8 +8,8 @@
 // - hold-back for deletes: text is revealed only once it is HOLD_BACK_MS old;
 // - focus (Start) and privacy (long Start) flags, sound cues, chat rate and the idle "rain" feed.
 //
-// Tier and hold-time tables live in tiers.ts (another module). They are injected through options so this
-// file does not depend on them; the defaults below are clearly marked placeholders.
+// Tier and hold-time tables (tiers.ts) and the mod-signal check (classify.ts) are injected through options,
+// so tests can use simple tables.
 
 import type {
   CardKind,
@@ -28,7 +28,8 @@ import type {
   Tier,
   Who,
 } from "./types.ts";
-import { BADGE_BROADCASTER, BADGE_MOD, DEFAULT_SETTINGS } from "./types.ts";
+import { DEFAULT_SETTINGS } from "./types.ts";
+import { MAX_HOLD_MS } from "./tiers.ts";
 
 // ---- tunables ----
 
@@ -42,8 +43,6 @@ export const CHAT_PAGE_LINES = 6;
 export const QUEUE_CAP = 30;
 /** Front cards waiting behind the current one. Overflow drops the least important and is counted. */
 export const PENDING_CAP = 20;
-/** A card that waits "until OK" (holdMs 0) still leaves after this long. Also caps any hold. */
-export const MAX_HOLD_MS = 15000;
 /** How long the "TY NAME" card stays. */
 export const THANKS_HOLD_MS = 3000;
 /** How long the "+N while you focused" card stays. */
@@ -59,20 +58,6 @@ const DELETED_MEMORY = 64;
 const CLEARED_MEMORY = 32;
 const GIFT_GROUP_MEMORY = 8;
 const RATE_WINDOW_S = 60;
-
-// ---- local extensions of the shared contract (proposed for types.ts) ----
-
-/** CardKind plus "focus": the one-off "+N while you focused" notice. Proposed for types.ts. */
-export type ModelCardKind = CardKind | "focus";
-
-/**
- * A front card as the model hands it to the views. Same as FrontCard except `kind` may be "focus".
- * For "thanks": amount is how many supporters it thanks (1 = "TY NAME", more = "TY ALL", name "").
- * For "focus": amount is how many queue-worthy events arrived while focused, name "".
- */
-export interface ModelCard extends Omit<FrontCard, "kind"> {
-  readonly kind: ModelCardKind;
-}
 
 /** A needs-you item with the time its text may be shown (hold-back for deletes). */
 export interface QueuedItem extends NeedItem {
@@ -98,7 +83,7 @@ export interface ChatView {
   readonly paused: boolean;
 }
 
-export type SoundKind = ModelCardKind;
+export type SoundKind = CardKind;
 
 export interface SoundCue {
   readonly kind: SoundKind;
@@ -126,48 +111,21 @@ export type Page = "queue" | "chat";
 export interface ModelOptions {
   readonly settings?: Settings;
   /** Tier of a paid event (tiers.ts). For a rolled-up gift bomb it gets a gift with the total count. */
-  readonly tierOf?: (ev: PaidEvent) => Tier;
+  readonly tierOf: (ev: PaidEvent) => Tier;
   /** Hold time for an event card of this tier, ms; 0 = until OK (tiers.ts). */
-  readonly holdMs?: (tier: Tier, kind: CardKind) => number;
+  readonly holdMs: (tier: Tier, kind: CardKind) => number;
   /** Does this chat text mention the streamer? (classify.ts) */
   readonly isMention?: (text: string) => boolean;
   /** Is this a mod signal ("!tap ..." from a mod or the broadcaster)? (classify.ts) */
-  readonly modSignal?: (msg: ChatMessage) => boolean;
+  readonly modSignal: (msg: ChatMessage) => boolean;
   /** Safe name for the front, e.g. "A SUPPORTER" for a blocked name (filter.ts). */
   readonly nameFor?: (who: Who) => string;
-}
-
-// ---- placeholders, used only when the option is not given. The real tables are in tiers.ts. ----
-
-/** PLACEHOLDER tier table; the app injects tiers.ts. */
-export function placeholderTierOf(ev: PaidEvent): Tier {
-  switch (ev.kind) {
-    case "cheer":
-      return ev.bits >= 10000 ? 5 : ev.bits >= 5000 ? 4 : ev.bits >= 1000 ? 3 : ev.bits >= 100 ? 2 : 1;
-    case "sub":
-      return ev.plan === "t3" ? 4 : ev.plan === "t2" ? 3 : 2;
-    case "gift":
-      return ev.count >= 50 ? 5 : ev.count >= 20 ? 4 : ev.count >= 5 ? 3 : 2;
-    case "raid":
-      return ev.viewers >= 500 ? 5 : ev.viewers >= 100 ? 4 : ev.viewers >= 20 ? 3 : 2;
-  }
-}
-
-/** PLACEHOLDER hold table; the app injects tiers.ts. */
-export function placeholderHoldMs(tier: Tier, kind: CardKind): number {
-  if (kind === "first") return 2500;
-  return tier === 5 ? 0 : 3000 + tier * 1000;
-}
-
-/** PLACEHOLDER mod signal check; the app injects classify.ts. */
-export function placeholderModSignal(msg: ChatMessage): boolean {
-  return (msg.who.badges & (BADGE_MOD | BADGE_BROADCASTER)) !== 0 && msg.text.startsWith("!tap ");
 }
 
 // ---- internals ----
 
 interface CardEntry {
-  card: ModelCard;
+  card: FrontCard;
   /** Whose event made it, for clears. null for thanks-all and focus notices. */
   login: string | null;
   /** Event ids behind it, so OK on that event can dismiss an until-OK card. */
@@ -211,7 +169,7 @@ function cardAmount(ev: PaidEvent): number {
 }
 
 /** Order of the front queue: thanks and notices (the streamer just acted), then top-tier cards, then by tier. */
-function cardRank(card: ModelCard): number {
+function cardRank(card: FrontCard): number {
   if (card.kind === "thanks" || card.kind === "focus") return 200;
   return card.tier === 5 ? 100 : card.tier * 10;
 }
@@ -258,23 +216,19 @@ export class ChatModel {
   private lastPaid: number | null = null;
   private lastTickAt = -Infinity;
 
-  constructor(options: ModelOptions = {}) {
+  constructor(options: ModelOptions) {
     this.settings = options.settings ?? DEFAULT_SETTINGS;
-    this.tierOf = options.tierOf ?? placeholderTierOf;
-    this.holdFor = options.holdMs ?? placeholderHoldMs;
+    this.tierOf = options.tierOf;
+    this.holdFor = options.holdMs;
     this.isMention = options.isMention ?? (() => false);
-    this.modSignal = options.modSignal ?? placeholderModSignal;
+    this.modSignal = options.modSignal;
     this.nameFor = options.nameFor ?? ((who) => who.name);
-  }
-
-  setSettings(settings: Settings): void {
-    this.settings = settings;
   }
 
   // ---- getters for the views ----
 
   /** The card on the front now, or null (idle, or focused). */
-  get currentCard(): ModelCard | null {
+  get currentCard(): FrontCard | null {
     return this.current ? this.current.entry.card : null;
   }
 
@@ -497,7 +451,7 @@ export class ChatModel {
       return;
     }
     if (this.focusCount > 0) {
-      const card: ModelCard = {
+      const card: FrontCard = {
         id: `focus:${now}`,
         kind: "focus",
         name: "",
@@ -529,12 +483,6 @@ export class ChatModel {
     }
   }
 
-  /** Jump the chat page back to the newest line. */
-  jumpToLive(): void {
-    this.chatOffset = 0;
-    this.chatNew = 0;
-  }
-
   // ---- routing ----
 
   private routeChat(msg: ChatMessage, now: number): void {
@@ -553,7 +501,7 @@ export class ChatModel {
     }
 
     if (msg.first && this.settings.firstOnFront && !this.focusOn) {
-      const card: ModelCard = {
+      const card: FrontCard = {
         id: msg.id,
         kind: "first",
         name: this.settings.namesOnFront ? this.nameFor(msg.who) : "",
@@ -627,7 +575,7 @@ export class ChatModel {
       update(waiting);
       return;
     }
-    const card: ModelCard = {
+    const card: FrontCard = {
       id: group.cardId,
       kind: "gift",
       name: this.settings.namesOnFront ? this.nameFor(gift.who) : "",
@@ -642,7 +590,7 @@ export class ChatModel {
   private addEventCard(ev: PaidEvent, now: number): void {
     if (this.focusOn) return;
     const tier = this.tierOf(ev);
-    const card: ModelCard = {
+    const card: FrontCard = {
       id: ev.id,
       kind: ev.kind,
       name: this.settings.namesOnFront ? this.nameFor(ev.who) : "",
@@ -656,7 +604,7 @@ export class ChatModel {
 
   private pushThanks(id: string, name: string, amount: number, tier: Tier, login: string | null, now: number): void {
     if (this.focusOn) return;
-    const card: ModelCard = { id, kind: "thanks", name, amount, tier, holdMs: THANKS_HOLD_MS, at: now };
+    const card: FrontCard = { id, kind: "thanks", name, amount, tier, holdMs: THANKS_HOLD_MS, at: now };
     this.pushCard({ card, login, sourceIds: [], seq: this.seq++ });
   }
 

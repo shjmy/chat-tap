@@ -59,7 +59,6 @@ export interface Scene {
 
 export const FRONT_W = 72;
 export const FRONT_H = 16;
-export const BACK_W = 160;
 /** The back's right 12 px belong to the firmware's status bar. */
 export const BACK_USABLE_W = 148;
 export const BACK_H = 80;

@@ -5,7 +5,6 @@ import {
   CHAT_RING_SIZE,
   ChatModel,
   HOLD_BACK_MS,
-  MAX_HOLD_MS,
   PENDING_CAP,
   QUEUE_CAP,
   CHAT_PAGE_LINES,
@@ -13,6 +12,7 @@ import {
   THANKS_HOLD_MS,
   type ModelOptions,
 } from "../src/core/model.ts";
+import { MAX_HOLD_MS } from "../src/core/tiers.ts";
 import type { CardKind, PaidEvent, Settings, Tier } from "../src/core/types.ts";
 import { DEFAULT_SETTINGS } from "../src/core/types.ts";
 import { chat, cheer, cleared, deleted, gift, mod, raid, sub, who } from "./support/events.ts";
