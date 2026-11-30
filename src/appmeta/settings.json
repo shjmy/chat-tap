@@ -1,0 +1,66 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "channel": {
+      "type": "string",
+      "label": "Twitch channel (empty = demo)",
+      "default": "",
+      "max_length": 40
+    },
+    "source": {
+      "type": "enum",
+      "label": "Chat source",
+      "default": "twitch",
+      "options": [
+        { "value": "twitch", "label": "Twitch, no account needed" },
+        { "value": "inbox", "label": "Streamer.bot inbox" },
+        { "value": "demo", "label": "Demo showreel" }
+      ]
+    },
+    "my_name": {
+      "type": "string",
+      "label": "Your name for mentions (empty = channel)",
+      "default": "",
+      "max_length": 25
+    },
+    "names_on_front": {
+      "type": "boolean",
+      "label": "Show supporter names on the front",
+      "default": true
+    },
+    "first_on_front": {
+      "type": "boolean",
+      "label": "Say hi to first-time chatters on the front",
+      "default": true
+    },
+    "min_bits": {
+      "type": "integer",
+      "label": "Smallest cheer shown on the front (Bits)",
+      "default": 1,
+      "min": 1,
+      "max": 10000
+    },
+    "text_from": {
+      "type": "enum",
+      "label": "Show message text from",
+      "default": "everyone",
+      "options": [
+        { "value": "everyone", "label": "Everyone" },
+        { "value": "subs", "label": "Subs, VIPs and mods" },
+        { "value": "mods", "label": "Mods only" }
+      ]
+    },
+    "blocked_words": {
+      "type": "string",
+      "label": "Extra blocked words (comma separated)",
+      "default": "",
+      "max_length": 64
+    },
+    "sound": {
+      "type": "boolean",
+      "label": "Sounds",
+      "default": true
+    }
+  }
+}
