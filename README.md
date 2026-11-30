@@ -52,6 +52,8 @@ Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's
 
 ## Setup
 
+New to this? The plain-language guide is [docs/getting-started.md](docs/getting-started.md).
+
 Open the app's settings on the BUSY Bar or in its web interface:
 
 - **Twitch channel**: your channel name (or its URL). Empty plays the demo.
