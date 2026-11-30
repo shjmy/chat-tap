@@ -55,7 +55,7 @@ Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's
 Open the app's settings on the BUSY Bar or in its web interface:
 
 - **Twitch channel**: your channel name (or its URL). Empty plays the demo.
-- **Card animations**: *Hype* (default): a build-up that grows with the tier, the supporter's name alone and big first, the amount counting up, sparks, and a clean exit. *Still*: cards cut in and out with no motion, for cameras that blow out moving LEDs or streamers who want calm.
+- **Card animations**: *Hype* (default): a build-up that grows with the tier, the supporter's name alone and big first, the amount counting up, sparks, and a clean exit. The effects are animation files the bar plays itself at 25 frames a second (`tools/make-anims.py` makes them). *Still*: cards cut in and out with no motion, for cameras that blow out moving LEDs or streamers who want calm.
 - **Front display faces**: *the camera* (default) or *me*. See [Where to put the bar](#where-to-put-the-bar).
 - **Chat source**: *Twitch, no account needed* (default), *Streamer.bot inbox* (see below) or *Demo showreel*.
 - **Your name for mentions**: messages naming you go to the queue. Empty uses the channel name.
@@ -116,7 +116,7 @@ The project was made with BUSY Bar Emulator and runs in it with no device:
 ```sh
 npm install
 npm run typecheck
-npm test              # 125 unit tests (Node 22+): parser, filter, queue, poller, inbox, views
+npm test              # 131 unit tests (Node 22+): parser, filter, queue, poller, inbox, views, animations
 npm run build         # dist/io.github.shjmy.chattap.tgz
 ```
 

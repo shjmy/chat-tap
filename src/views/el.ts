@@ -50,7 +50,18 @@ export interface XpmEl extends Base {
   readonly data: string;
 }
 
-export type El = TextEl | RectEl | XpmEl;
+/** An animation file in the app's package, played by the bar itself (25 frames a second). */
+export interface AnimEl extends Base {
+  readonly type: "animation";
+  readonly path: string;
+  readonly section: string;
+  readonly loop: boolean;
+  /** Start after the section that is playing ends, instead of cutting it off. */
+  readonly await_previous_end: boolean;
+  readonly opacity: number;
+}
+
+export type El = TextEl | RectEl | XpmEl | AnimEl;
 
 /** A view's output: the elements to draw, in z order. Ids are stable per slot. */
 export interface Scene {
@@ -315,4 +326,9 @@ export function diffScene(prev: readonly El[], next: readonly El[]): { draw: El[
   const clear: string[] = [];
   for (const el of prev) if (!seen.has(el.id)) clear.push(el.id);
   return { draw, clear };
+}
+
+/** A front animation at the top of the stack (the card's text is drawn underneath). */
+export function anim(id: string, path: string, section: string, loop: boolean, afterPrevious: boolean): AnimEl {
+  return { id, type: "animation", path, section, loop, await_previous_end: afterPrevious, opacity: 100, x: 0, y: 0, align: "top_left", z_index: 8, display: "front" };
 }

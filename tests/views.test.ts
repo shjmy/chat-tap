@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CardKind, ChatMessage, Cheer, FrontCard, NeedItem, Tier, Who } from "../src/core/types.ts";
-import { BACK_H, BACK_USABLE_W, FRONT_H, FRONT_W, diffScene, fit, rect, text, textWidth, wrap, type El } from "../src/views/el.ts";
-import { frontScene, WIPE_MS, type FrontView } from "../src/views/front.ts";
+import { BACK_H, BACK_USABLE_W, FRONT_H, FRONT_W, diffScene, fit, rect, text, textWidth, wrap, type AnimEl, type El } from "../src/views/el.ts";
+import { exitMs, FX_CLOSE_MS, frontScene, fxName, WIPE_MS, type FrontView } from "../src/views/front.ts";
 import { addDrop, createRain, MAX_FALLING, rainXpm, RAIN_H, RAIN_W, stepRain } from "../src/views/rain.ts";
 import { backScene, chatRow, queueRow, tickerOf, type BackView, type ChatRow, type QueueRow } from "../src/views/back.ts";
 import { iconXpm, tierShade } from "../src/views/icons.ts";
@@ -192,10 +192,47 @@ test("front ids are stable across frames of the same card", () => {
   // After the entrance and the name beat (about 2 s for tier 4 in the default style).
   assert.equal(ids(3000), ids(5000));
   assert.equal(ids(3000), ids(3125));
-  // The entrance adds only the cover and edge slots.
-  const entering = frontScene(frontView(c, 100), 100).elements.map((e) => e.id);
+  // A tier-1 card has no animation file: its entrance adds only the cover and edge slots.
+  const plain = card("cheer", "PixelPanda", 50, 1);
+  const entering = frontScene(frontView(plain, 100), 100).elements.map((e) => e.id);
   assert.ok(entering.includes("f.cover"));
-  assert.ok(!frontScene(frontView(c, 3000), 3000).elements.some((e) => e.id === "f.cover"));
+  assert.ok(!frontScene(frontView(plain, 3000), 3000).elements.some((e) => e.id === "f.cover"));
+});
+
+test("hype: a coloured card plays its animation file, enter then idle then close", () => {
+  const c = card("cheer", "PixelPanda", 5000, 4);
+  const fx = (v: FrontView, age: number) => frontScene(v, age).elements.find((e) => e.id === "f.fx." + c.id) as AnimEl | undefined;
+  const enter = fx(frontView(c, 0), 0);
+  assert.ok(enter);
+  assert.equal(enter.path, "animations/fx_t4.anim");
+  assert.equal(enter.section, "enter");
+  assert.equal(enter.loop, false);
+  const idle = fx(frontView(c, 3000), 3000);
+  assert.equal(idle?.section, "idle");
+  assert.equal(idle?.loop, true);
+  assert.equal(idle?.await_previous_end, true);
+  const close = fx({ ...frontView(c, 9000), exitAgeMs: 100 }, 9000);
+  assert.equal(close?.section, "close");
+  // The file draws the covers, so the JS ones are gone, and it sits above the text.
+  assert.ok(!frontScene(frontView(c, 100), 100).elements.some((e) => e.id === "f.cover"));
+  assert.ok(enter.z_index > Math.max(...frontScene(frontView(c, 3000), 3000).elements.filter((e) => e.type !== "animation").map((e) => e.z_index)));
+  assert.equal(exitMs("hype", c), FX_CLOSE_MS);
+});
+
+test("hype: which cards have a file", () => {
+  assert.equal(fxName(card("cheer", "A", 50, 1)), null);
+  assert.equal(fxName(card("sub", "A", 1, 2)), "t2");
+  assert.equal(fxName(card("raid", "A", 900, 5)), "t5");
+  assert.equal(fxName(card("thanks", "A", 0, 1)), "thanks");
+  assert.equal(fxName(card("first", "A", 0, 1)), "first");
+  assert.equal(fxName(card("mod", "A", 0, 3)), null);
+});
+
+test("still: no animation files", () => {
+  const c = card("cheer", "PixelPanda", 5000, 4);
+  const els = frontScene({ ...frontView(c, 0), style: "still" }, 0).elements;
+  assert.ok(!els.some((e) => e.type === "animation"));
+  assert.equal(exitMs("still", c), 0);
 });
 
 test("an id never changes type", () => {

@@ -13,7 +13,7 @@
 //   f.cover rect + f.edge rect        entrance wipe from the left
 
 import type { Animations, CardKind, FrontCard, Tier } from "../core/types.ts";
-import { CAP, FRONT_H, FRONT_W, fit, rect, text, textWidth, thousands, type El, type Font, type Scene } from "./el.ts";
+import { anim, CAP, FRONT_H, FRONT_W, fit, rect, text, textWidth, thousands, type El, type Font, type Scene } from "./el.ts";
 import { cardShade, iconXpm, LOGO_SHADE, scale, type Shade } from "./icons.ts";
 import { rainXpm, type Overlay, type Rain } from "./rain.ts";
 
@@ -81,22 +81,51 @@ export interface Style {
   /** Tier 4+ icon hops 1 px about once a second. */
   readonly hop: boolean;
   readonly exit: "none" | "wipe" | "iris";
+  /** Cards with a colour of their own play the bar's animation files (tools/make-anims.py) for the effects. */
+  readonly fxFiles: boolean;
 }
 
 export const STYLES: Record<StyleName, Style> = {
   // Anticipation is capped at 400 ms so even a top-tier card shows within half a second.
-  hype: { anticipate: [0, 0, 200, 300, 400, 400], entrance: "iris", settle: true, nameBeat: 1250, countUp: true, punch: true, burst: true, flash: true, band: true, march: true, sparkles: true, heartbeat: 1, hop: true, exit: "iris" },
-  still: { anticipate: [0, 0, 0, 0, 0, 0], entrance: "cut", settle: false, nameBeat: 0, countUp: false, punch: false, burst: false, flash: false, band: false, march: false, sparkles: false, heartbeat: 0, hop: false, exit: "none" },
+  hype: { anticipate: [0, 0, 200, 300, 400, 400], entrance: "iris", settle: true, nameBeat: 1250, countUp: true, punch: true, burst: true, flash: true, band: true, march: true, sparkles: true, heartbeat: 1, hop: true, exit: "iris", fxFiles: true },
+  still: { anticipate: [0, 0, 0, 0, 0, 0], entrance: "cut", settle: false, nameBeat: 0, countUp: false, punch: false, burst: false, flash: false, band: false, march: false, sparkles: false, heartbeat: 0, hop: false, exit: "none", fxFiles: false },
 };
 
-/** How long the exit animation of a style runs; the app keeps the card for this long after its hold. */
-export function exitMs(style: StyleName): number {
-  const e = STYLES[style].exit;
-  return e === "none" ? 0 : e === "wipe" ? 250 : 375;
+// ---- the bar's animation files (tools/make-anims.py writes them; the numbers here must match it) ----
+
+/** The files play at 25 frames a second. */
+export const FX_FRAME_MS = 40;
+/** Build-up frames before the card opens, per file. */
+export const FX_CHARGE: Record<string, number> = { t2: 5, t3: 8, t4: 10, t5: 10, thanks: 0, first: 0 };
+/** Frames the opening takes after the build-up. */
+const FX_OPEN_FRAMES = 8;
+/** The "close" section's length. */
+export const FX_CLOSE_MS = 14 * FX_FRAME_MS;
+/** Until this card age the "enter" section is sent; after it, "idle" is queued behind it. */
+const FX_QUEUE_IDLE_MS = 400;
+
+/** The animation file for a card's colour, or null when the card has none (tier 1, mod and focus notices). */
+export function fxName(card: FrontCard): string | null {
+  if (card.kind === "thanks" || card.kind === "first") return card.kind;
+  if (card.kind === "mod" || card.kind === "focus" || card.tier < 2) return null;
+  return "t" + card.tier;
+}
+
+/** How long a card's exit runs; the app keeps the card on screen this long after it ends. */
+export function exitMs(style: StyleName, card: FrontCard): number {
+  const st = STYLES[style];
+  if (st.fxFiles && fxName(card) !== null) return FX_CLOSE_MS;
+  return st.exit === "none" ? 0 : st.exit === "wipe" ? 250 : 375;
 }
 
 /** The moments of a card's entrance: reveal starts at `a`, is complete at `r`, the amount row lands at `b`. */
 function timeline(st: Style, card: FrontCard, beat: boolean): { a: number; r: number; b: number } {
+  const file = st.fxFiles ? fxName(card) : null;
+  if (file !== null) {
+    const a = FX_CHARGE[file] * FX_FRAME_MS;
+    const r = a + FX_OPEN_FRAMES * FX_FRAME_MS;
+    return { a, r, b: r + (beat ? st.nameBeat : 0) };
+  }
   const greeting = card.kind === "first" || card.kind === "thanks";
   const a = greeting ? 0 : st.anticipate[card.tier];
   const r = a + (st.entrance === "cut" ? 0 : st.entrance === "wipe" ? WIPE_MS : 250);
@@ -380,8 +409,11 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
   // Effects run on the reveal's clock; a gift count that lands sets the burst off again.
   const landAge = card.kind === "gift" && st.burst && view.rollFrom !== undefined ? (view.rollAgeMs ?? 0) - Math.min(1500, 80 * (card.amount - view.rollFrom) + 300) : -1;
   const sinceIcon = age - tl.b;
-  const fx = fxLayer(card.tier, sinceR, landAge >= 0 ? landAge : sinceIcon, iconX, textEnd, shade, st);
-  if (fx !== null) out.push(fx);
+  const file = st.fxFiles ? fxName(card) : null;
+  if (file === null) {
+    const fx = fxLayer(card.tier, sinceR, landAge >= 0 ? landAge : sinceIcon, iconX, textEnd, shade, st);
+    if (fx !== null) out.push(fx);
+  }
 
   // Icon: drops in with a 1 px overshoot, hops on big tiers, and the thank-you heart beats.
   let iconY = 0;
@@ -402,6 +434,15 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
     out.push(text("f.badge", FRONT_W, 0, badge, { font: "tiny", color: BADGE_COLOR, align: "top_right", z: 4 }));
   }
 
+  const exitAge = view.exitAgeMs;
+  if (file !== null) {
+    // The bar plays the effects over the card: build-up, opening, flash, sparks, the border, the exit.
+    // One element per card, so a new card never reuses a finished one.
+    const section = exitAge !== undefined ? "close" : age < FX_QUEUE_IDLE_MS ? "enter" : "idle";
+    out.push(anim("f.fx." + card.id, "animations/fx_" + file + ".anim", section, section === "idle", section === "idle"));
+    return out;
+  }
+
   // Tier 5: a bright band sweeps across once after the entrance.
   if (st.band && card.tier === 5 && sinceR >= 0 && sinceR < BAND_MS) {
     const t = sinceR / BAND_MS;
@@ -409,7 +450,6 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
     out.push(rect("f.band", Math.max(0, x), 0, Math.min(12, 12 + x, FRONT_W - Math.max(0, x)), FRONT_H, { color: shade.light, z: 6 }));
   }
 
-  const exitAge = view.exitAgeMs;
   if (exitAge !== undefined && st.exit !== "none") {
     // Exit. Wipe: black follows a bright edge left to right. Iris: closes to a line that shrinks away.
     if (st.exit === "wipe") {

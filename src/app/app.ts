@@ -304,12 +304,12 @@ export async function start(): Promise<void> {
     let card = model.currentCard;
 
     // A card that ends plays its exit first (unless a delete or timeout must cut it at once).
-    if (shownCard !== null && (card === null || card.id !== shownCard.id) && leavingAt === 0 && !cutNow && exitMs(style) > 0) {
+    if (shownCard !== null && (card === null || card.id !== shownCard.id) && leavingAt === 0 && !cutNow && exitMs(style, shownCard) > 0) {
       leavingAt = now;
     }
     cutNow = false;
     let exitAge: number | undefined;
-    if (leavingAt > 0 && shownCard !== null && now - leavingAt < exitMs(style)) {
+    if (leavingAt > 0 && shownCard !== null && now - leavingAt < exitMs(style, shownCard)) {
       exitAge = now - leavingAt;
       card = shownCard;
     } else {
