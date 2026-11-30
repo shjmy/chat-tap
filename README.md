@@ -29,6 +29,7 @@ Front display (72x16, faces the camera, shown at 8x):
 | ![A new sub: a star, BRAMBLEBEE, NEW SUB](assets/front-new-sub.png) | Subs and resubs (months) |
 | ![HELLO NEWBIENELL with a sprout](assets/front-first-timer.png) | A first-time chatter gets a quick hello |
 | ![Chat rain: coloured pixels falling and piling up, DEMO in the corner](assets/front-chat-rain.png) | Between moments, each chat message drops a pixel in the chatter's colour |
+| ![Facing me: a chat bubble, YOU MOSSY., +2, and the message scrolling](assets/front-facing-me.png) | "Facing me" placement: the queue on the front, for a bar that is off camera |
 
 Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's status bar):
 
@@ -54,6 +55,7 @@ Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's
 Open the app's settings on the BUSY Bar or in its web interface:
 
 - **Twitch channel**: your channel name (or its URL). Empty plays the demo.
+- **Front display faces**: *the camera* (default) or *me*. See [Where to put the bar](#where-to-put-the-bar).
 - **Chat source**: *Twitch, no account needed* (default), *Streamer.bot inbox* (see below) or *Demo showreel*.
 - **Your name for mentions**: messages naming you go to the queue. Empty uses the channel name.
 - **Show supporter names on the front**: on by default. Off shows only the icon, the tier colour and the amount.
@@ -64,6 +66,21 @@ Open the app's settings on the BUSY Bar or in its web interface:
 - **Sounds**: the chimes.
 
 The bar needs Wi-Fi for Twitch chat. Chat arrives a few seconds behind live, which is fine for a desk display.
+
+## Where to put the bar
+
+**On camera** (the default): the bar sits in the webcam's view, the front facing the camera and the back facing you. Viewers see the celebrations; you read the queue on the back.
+
+**Facing me**: if there is little room between you and your monitor, the back can be awkward to read. Set *Front display faces* to *me* and put the bar where you can see the front, off camera. Between the celebrations the front then shows the selected queue item: an icon, a short tag (`YOU`, `MOD`, `NEW`, `1.5K` Bits, `14M` resub, `x20` gifts), the name, the message scrolling, and how many more are waiting. The wheel moves through the queue as before. Private mode and focus still apply.
+
+**Mirror the back screen on your monitor** (optional): the BUSY Bar's own local API can return what is on its screens. `tools/mirror.py` shows the back screen large in a browser window you can keep next to OBS. It needs Python 3 and nothing else, and runs on a computer on the same network as the bar:
+
+```sh
+python3 tools/mirror.py --bar 192.168.1.50          # the bar's address
+python3 tools/mirror.py --bar 192.168.1.50 --token <password>   # if the bar's API is locked
+```
+
+It asks the bar for the screen about once a second while the page is open, and nothing leaves your network. (A web page can't read the bar directly, because the bar doesn't accept requests from other sites; the script passes the screen along.) It shows the front too, from a link under the picture. Tested with BUSY Bar Emulator on firmware 1.5.1.
 
 ## What counts as a supporter
 
@@ -98,7 +115,7 @@ The project was made with BUSY Bar Emulator and runs in it with no device:
 ```sh
 npm install
 npm run typecheck
-npm test              # 121 unit tests (Node 22+): parser, filter, queue, poller, inbox, views
+npm test              # 123 unit tests (Node 22+): parser, filter, queue, poller, inbox, views
 npm run build         # dist/io.github.shjmy.chattap.tgz
 ```
 
@@ -110,7 +127,12 @@ Layout:
 - `src/views/`: pure functions from state to display elements: `front.ts`, `back.ts`, `rain.ts`, `icons.ts` (pixel art as XPM).
 - `src/app/`: the parts that talk to the bar: the main loop, requests, input.
 - `docs/`: the plan, the platform research and every decision made during the build ([docs/decisions.md](docs/decisions.md)).
-- `tools/make-sounds.py`: makes the chimes.
+- `tools/make-sounds.py`: makes the chimes. `tools/mirror.py`: the optional screen mirror.
+
+## Ideas for later
+
+- **A companion app** on the desktop or phone with the queue and buttons (mark done, focus, private), instead of a picture of the screen. The bar can only make outgoing requests, so today this would mean the app writing its queue to the bar's storage on every change, which wears the flash and slows the bar. Worth doing if BUSY adds a lighter way for apps to share state, or an official screen mirror for the back display.
+- Tips, Super Chats, follows and memberships from the Streamer.bot inbox (they are read, not shown yet).
 
 ## AI usage
 

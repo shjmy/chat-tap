@@ -20,6 +20,7 @@ No account, no helper app, no API key: type your channel name and it works. With
 - **Focus** (Start): the front goes calm and the chimes stop while the queue keeps filling.
 - **Private** (long Start): hide every viewer's text on both screens.
 - Deleted messages and timed-out users disappear from both screens.
+- **Off camera?** Set the front to face you and it shows the queue too: who needs you, and their message scrolling.
 
 ## Controls
 
@@ -31,4 +32,4 @@ No account, no helper app, no API key: type your channel name and it works. With
 
 ## Setup
 
-Settings: your Twitch channel, your name for mentions, names on the front, the smallest cheer shown, whose text to show, extra blocked words, sounds. Chat comes from the free public service recent-messages.robotty.de, a few seconds behind live; only the channel name leaves the bar. Streamer.bot users can feed it from a Streamer.bot action instead (firmware 1.4.1 or later): see the project's README.
+Settings: your Twitch channel, which way the front faces (the camera or you), your name for mentions, names on the front, the smallest cheer shown, whose text to show, extra blocked words, sounds. Chat comes from the free public service recent-messages.robotty.de, a few seconds behind live; only the channel name leaves the bar. Streamer.bot users can feed it from a Streamer.bot action instead (firmware 1.4.1 or later): see the project's README.

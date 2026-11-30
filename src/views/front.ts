@@ -55,7 +55,7 @@ export interface Ticker {
   /** Icon: the paid event's kind, "mod", "first", or "logo" for mentions and highlights. */
   readonly icon: CardKind | "logo";
   readonly tier: Tier;
-  /** Short tag such as "$500", "MOD", "NEW". */
+  /** Short tag such as "1.5K", "14M", "MOD", "YOU". */
   readonly tag: string;
   readonly name: string;
   /** Message or description; "" when none. */
