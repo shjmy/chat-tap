@@ -121,8 +121,12 @@ export interface NeedItem {
 
 // ---- the front screen ----
 
-/** What a front card is about. "thanks" is played when the streamer clears a paid item with OK. */
-export type CardKind = "cheer" | "sub" | "gift" | "raid" | "first" | "thanks" | "mod";
+/**
+ * What a front card is about. "thanks" is played when the streamer clears a paid item with OK
+ * (amount 1 = "TY NAME", more = "TY ALL" with name ""). "focus" is the "+N while you focused" notice
+ * (amount = number of events, name "").
+ */
+export type CardKind = "cheer" | "sub" | "gift" | "raid" | "first" | "thanks" | "mod" | "focus";
 
 /** Tier 1 (smallest) to 5 (largest). Bits follow Twitch's gem thresholds 1, 100, 1000, 5000, 10000. */
 export type Tier = 1 | 2 | 3 | 4 | 5;
