@@ -2,11 +2,12 @@
 // app's Settings. Pure. Anything missing or of the wrong type falls back to the default.
 
 import { normalizeChannel } from "./poller.ts";
-import { DEFAULT_SETTINGS, type Faces, type Settings, type Source, type TextFrom } from "./types.ts";
+import { DEFAULT_SETTINGS, type Animations, type Faces, type Settings, type Source, type TextFrom } from "./types.ts";
 
 const SOURCES: readonly Source[] = ["twitch", "inbox", "demo"];
 const TEXT_FROM: readonly TextFrom[] = ["everyone", "subs", "mods"];
 const FACES: readonly Faces[] = ["camera", "me"];
+const ANIMATIONS: readonly Animations[] = ["hype", "still"];
 
 function bool(v: unknown, fallback: boolean): boolean {
   return typeof v === "boolean" ? v : fallback;
@@ -46,5 +47,6 @@ export function parseSettings(values: Record<string, unknown> | null): Settings 
     sound: bool(values.sound, d.sound),
     firstOnFront: bool(values.first_on_front, d.firstOnFront),
     faces: oneOf(values.faces, FACES, d.faces),
+    animations: oneOf(values.animations, ANIMATIONS, d.animations),
   };
 }

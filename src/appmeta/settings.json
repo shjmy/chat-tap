@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "version": 2,
+  "version": 3,
   "fields": {
     "channel": {
       "type": "string",
@@ -31,6 +31,15 @@
       "options": [
         { "value": "camera", "label": "The camera (celebrate on stream)" },
         { "value": "me", "label": "Me (show the queue, off camera)" }
+      ]
+    },
+    "animations": {
+      "type": "enum",
+      "label": "Card animations",
+      "default": "hype",
+      "options": [
+        { "value": "hype", "label": "Hype (build-up, sparks)" },
+        { "value": "still", "label": "Still (no motion)" }
       ]
     },
     "names_on_front": {

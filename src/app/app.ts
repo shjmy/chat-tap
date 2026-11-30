@@ -21,12 +21,13 @@ import {
   BADGE_SUB,
   BADGE_VIP,
   type ChatEvent,
+  type FrontCard,
   type Settings,
   type Who,
 } from "../core/types.ts";
 import { backScene, chatRow, queueRow, tickerOf, type BackView, type ChatRow, type ConnState, type QueueRow } from "../views/back.ts";
 import { diffScene, type El } from "../views/el.ts";
-import { frontScene, type FrontMode, type Ticker } from "../views/front.ts";
+import { exitMs, frontScene, type FrontMode, type Ticker } from "../views/front.ts";
 import { addDrop, createRain, stepRain } from "../views/rain.ts";
 
 const APP = manifest.id;
@@ -36,6 +37,8 @@ const FRAME_MS = 125;
 const SETTLED_MS = 1000;
 /** Cards animate (entrance, flash, gift roll) for this long after they appear. */
 const CARD_ANIM_MS = 1500;
+/** The "hype" style's entrance runs longer: build-up, the name alone, the count-up and the sparks. */
+const HYPE_ANIM_MS = 3000;
 /** The back is rebuilt about once a second while chat moves (it costs tens of ms); a button redraws it at once. */
 const BACK_MIN_MS = 1000;
 /** With nothing new, the back is still rebuilt this often (the chat rate in the status strip). */
@@ -159,6 +162,7 @@ export async function start(): Promise<void> {
     if (ev.kind === "deleted" || ev.kind === "cleared") {
       model.ingest(ev, now);
       backDirty = true;
+      cutNow = true;
       return;
     }
     const who = safeWho(ev.who);
@@ -227,7 +231,14 @@ export async function start(): Promise<void> {
   let pressed = false;
   let lastSoundAt = 0;
   let lastStep = Date.now();
-  let shownId = "";
+  /** The card on the front (it stays here while its exit plays), when it first showed, and when it began to leave. */
+  let shownCard: FrontCard | null = null;
+  let cardStartAt = 0;
+  let leavingAt = 0;
+  /** A delete or timeout arrived: the card on screen leaves without its exit. */
+  let cutNow = false;
+  /** A card is entering or leaving: the back waits so the animation gets every frame. */
+  let entering = false;
   let shownAmount = 0;
   let rollFrom = 0;
   let rollAt = 0;
@@ -288,19 +299,39 @@ export async function start(): Promise<void> {
   };
 
   const buildFront = (now: number): { elements: El[]; moving: boolean } => {
-    const card = model.currentCard;
-    if (card !== null && card.id !== shownId) {
-      shownId = card.id;
+    const style = settings.animations;
+    const animMs = style === "hype" ? HYPE_ANIM_MS : CARD_ANIM_MS;
+    let card = model.currentCard;
+
+    // A card that ends plays its exit first (unless a delete or timeout must cut it at once).
+    if (shownCard !== null && (card === null || card.id !== shownCard.id) && leavingAt === 0 && !cutNow && exitMs(style) > 0) {
+      leavingAt = now;
+    }
+    cutNow = false;
+    let exitAge: number | undefined;
+    if (leavingAt > 0 && shownCard !== null && now - leavingAt < exitMs(style)) {
+      exitAge = now - leavingAt;
+      card = shownCard;
+    } else {
+      if (leavingAt > 0) shownCard = null; // its exit has played
+      leavingAt = 0;
+    }
+
+    if (card !== null && (shownCard === null || card.id !== shownCard.id)) {
+      shownCard = card;
+      cardStartAt = now;
       shownAmount = card.amount;
       rollFrom = 0;
-    } else if (card !== null && card.amount !== shownAmount) {
+    } else if (card !== null && exitAge === undefined && card.amount !== shownAmount) {
       // A gift bomb grew while on screen: roll the counter from the old value.
       rollFrom = shownAmount;
       rollAt = now;
       shownAmount = card.amount;
+      shownCard = card;
     }
-    if (card === null) shownId = "";
-    const age = card === null ? 0 : now - (model.currentShownAt ?? now);
+    if (card === null) shownCard = null;
+    const age = card === null ? 0 : now - cardStartAt;
+    entering = exitAge !== undefined || (card !== null && age < animMs);
     const mode: FrontMode = demo ? "demo" : conn() === "offline" ? "offline" : "live";
     const elements = frontScene(
       {
@@ -315,11 +346,15 @@ export async function start(): Promise<void> {
         channel: demo ? "" : settings.channel,
         hasChat: rain.dropped > 0 || model.chat.lines.length > 0,
         ticker: buildTicker(now),
+        style,
+        exitAgeMs: exitAge,
       },
       now,
     ).elements;
     const moving =
-      card === null ? rain.falling.length > 0 : age < CARD_ANIM_MS || card.tier >= 4 || (rollFrom > 0 && now - rollAt < CARD_ANIM_MS);
+      card === null
+        ? rain.falling.length > 0
+        : entering || card.tier >= 4 || (rollFrom > 0 && now - rollAt < CARD_ANIM_MS);
     return { elements, moving };
   };
 
@@ -355,7 +390,6 @@ export async function start(): Promise<void> {
     if (drawing) return;
     const frontDue = frontMoving || rain.falling.length > 0 || now - lastFrontAt >= SETTLED_MS;
     // While a card enters the front gets every frame; the back waits unless a button was pressed.
-    const entering = model.currentCard !== null && now - (model.currentShownAt ?? now) < CARD_ANIM_MS;
     const backDue = pressed || (!entering && (backDirty || now - lastBackAt >= BACK_IDLE_MS) && now - lastBackAt >= BACK_MIN_MS);
     if (!frontDue && !backDue) return;
 

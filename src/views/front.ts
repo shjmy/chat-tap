@@ -12,7 +12,7 @@
 //   f.band  rect       tier 5 colour wipe
 //   f.cover rect + f.edge rect        entrance wipe from the left
 
-import type { CardKind, FrontCard, Tier } from "../core/types.ts";
+import type { Animations, CardKind, FrontCard, Tier } from "../core/types.ts";
 import { CAP, FRONT_H, FRONT_W, fit, rect, text, textWidth, thousands, type El, type Font, type Scene } from "./el.ts";
 import { cardShade, iconXpm, LOGO_SHADE, scale, type Shade } from "./icons.ts";
 import { rainXpm, type Overlay, type Rain } from "./rain.ts";
@@ -48,6 +48,59 @@ export interface FrontView {
    * queue item between cards. Null (or absent) keeps the camera-safe idle field.
    */
   readonly ticker?: Ticker | null;
+  /** Animation style (setting `animations`). Absent = "hype". */
+  readonly style?: StyleName;
+  /** Set while the card is leaving: ms since the exit began. */
+  readonly exitAgeMs?: number;
+}
+
+/** "hype": build-up, name first, count-up, sparks, exit. "still": cards cut in and out, no motion. */
+export type StyleName = Animations;
+
+/** One engine, a table of numbers per style. All times in ms. */
+export interface Style {
+  /** Charge line before the reveal, by tier (index 0 unused). Greetings never wait. */
+  readonly anticipate: readonly number[];
+  readonly entrance: "wipe" | "iris" | "cut";
+  /** Icon lands with a 1 px overshoot and the name slides in and settles. */
+  readonly settle: boolean;
+  /** The name alone in the big font before the amount row appears. */
+  readonly nameBeat: number;
+  /** Bits, raid and month counts roll up. */
+  readonly countUp: boolean;
+  /** The amount lights up for a frame when it lands or ticks. */
+  readonly punch: boolean;
+  /** Tier 3+: sparks fly from the icon at the reveal. */
+  readonly burst: boolean;
+  readonly flash: boolean;
+  readonly band: boolean;
+  readonly march: boolean;
+  readonly sparkles: boolean;
+  /** The thank-you heart beats: 0 never, 1 twice on entry, 2 for the whole hold. */
+  readonly heartbeat: 0 | 1 | 2;
+  /** Tier 4+ icon hops 1 px about once a second. */
+  readonly hop: boolean;
+  readonly exit: "none" | "wipe" | "iris";
+}
+
+export const STYLES: Record<StyleName, Style> = {
+  // Anticipation is capped at 400 ms so even a top-tier card shows within half a second.
+  hype: { anticipate: [0, 0, 200, 300, 400, 400], entrance: "iris", settle: true, nameBeat: 1250, countUp: true, punch: true, burst: true, flash: true, band: true, march: true, sparkles: true, heartbeat: 1, hop: true, exit: "iris" },
+  still: { anticipate: [0, 0, 0, 0, 0, 0], entrance: "cut", settle: false, nameBeat: 0, countUp: false, punch: false, burst: false, flash: false, band: false, march: false, sparkles: false, heartbeat: 0, hop: false, exit: "none" },
+};
+
+/** How long the exit animation of a style runs; the app keeps the card for this long after its hold. */
+export function exitMs(style: StyleName): number {
+  const e = STYLES[style].exit;
+  return e === "none" ? 0 : e === "wipe" ? 250 : 375;
+}
+
+/** The moments of a card's entrance: reveal starts at `a`, is complete at `r`, the amount row lands at `b`. */
+function timeline(st: Style, card: FrontCard, beat: boolean): { a: number; r: number; b: number } {
+  const greeting = card.kind === "first" || card.kind === "thanks";
+  const a = greeting ? 0 : st.anticipate[card.tier];
+  const r = a + (st.entrance === "cut" ? 0 : st.entrance === "wipe" ? WIPE_MS : 250);
+  return { a, r, b: r + (beat ? st.nameBeat : 0) };
 }
 
 /** One queue item for the front when the bar faces the streamer. Text is already cleaned. */
@@ -197,15 +250,35 @@ export function amountParts(card: FrontCard, shown: number): Amount {
 
 /** The number to show this frame: gift counts roll up like an odometer. */
 export function shownAmount(view: FrontView, card: FrontCard): number {
-  if (card.kind !== "gift" || card.amount <= 1) return card.amount;
-  const from = view.rollFrom ?? 1;
-  const age = view.rollFrom !== undefined ? view.rollAgeMs ?? 0 : view.cardAgeMs - WIPE_MS;
+  return rollAt(view, card, view.cardAgeMs - WIPE_MS, false).value;
+}
+
+interface Roll {
+  value: number;
+  /** The number changed since the previous frame. */
+  ticking: boolean;
+  /** First frame on the final number. */
+  landed: boolean;
+}
+
+/** `age` is ms since the amount row appeared. With `countUp`, bits, raids and months roll from 0 too. */
+function rollAt(view: FrontView, card: FrontCard, age: number, countUp: boolean): Roll {
+  const still: Roll = { value: card.amount, ticking: false, landed: age >= 0 && age < ANIM_FRAME_MS };
+  const gift = card.kind === "gift" && card.amount > 1;
+  const counted = countUp && card.amount > 1 && (card.kind === "cheer" || card.kind === "raid" || card.kind === "sub");
+  if (!gift && !counted) return still;
+  const updated = gift && view.rollFrom !== undefined;
+  const from = updated ? (view.rollFrom as number) : gift ? 1 : Math.round(card.amount / 10);
+  const t0 = updated ? view.rollAgeMs ?? 0 : age;
   const delta = card.amount - from;
-  if (delta <= 0) return card.amount;
-  const length = Math.min(1500, 80 * delta + 300);
-  const t = Math.max(0, Math.min(1, age / length));
-  const eased = 1 - (1 - t) * (1 - t);
-  return Math.round(from + delta * eased);
+  if (delta <= 0) return still;
+  const length = gift ? Math.min(1500, 80 * delta + 300) : 625;
+  const at = (ms: number): number => {
+    const t = Math.max(0, Math.min(1, ms / length));
+    return Math.round(from + delta * (1 - (1 - t) * (1 - t)));
+  };
+  const value = at(t0);
+  return { value, ticking: value !== at(t0 - ANIM_FRAME_MS), landed: t0 >= length && t0 < length + ANIM_FRAME_MS };
 }
 
 function pieceWidth(a: Amount, bigFont: Font): number {
@@ -225,7 +298,23 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
   const out: El[] = [];
   const named = card.name !== "";
   const name = card.name.toUpperCase();
-  const amount = amountParts(card, shownAmount(view, card));
+  const st = STYLES[view.style ?? "hype"];
+  const greeting = card.kind === "first" || card.kind === "thanks";
+  const rowOne = card.kind === "focus" ? "WHILE AWAY" : name;
+  const twoRows = (named || card.kind === "focus") && !greeting && amountParts(card, card.amount).big !== "";
+  // Name beat: the name alone, big, before the amount row. Only when it fits without scrolling.
+  const beatFont: Font | null =
+    st.nameBeat > 0 && twoRows && named ? (textWidth(name, "bold") - 1 <= FRONT_W - 4 ? "bold" : textWidth(name, "condensed") - 1 <= FRONT_W - 4 ? "condensed" : null) : null;
+  const tl = timeline(st, card, beatFont !== null);
+  const inBeat = beatFont !== null && age < tl.b;
+  const roll = rollAt(view, card, age - tl.b, st.countUp);
+  const amount = amountParts(card, roll.value);
+  // Settle: the name slides in from the right, overshoots 1 px, rests.
+  const sinceR = age - tl.r;
+  // (Before the reveal the card is covered, so there is nothing to slide yet.)
+  const slide = !st.settle || sinceR < 0 || sinceR >= 2 * ANIM_FRAME_MS ? 0 : sinceR < ANIM_FRAME_MS ? 3 : -1;
+  // A slide to the right only uses the free space, so the text never runs off the edge.
+  const nudge = (s: string, font: Font, room: number): number => (slide > 0 ? Math.min(slide, Math.max(0, room - (textWidth(s, font) - 1))) : slide);
   const badge = view.waiting > 0 ? "+" + view.waiting : "";
   const badgeW = badge === "" ? 0 : textWidth(badge, "tiny") + 2;
 
@@ -233,12 +322,12 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
   let textEnd = TEXT_X;
   let iconX = 0;
   const texts: El[] = [];
-  const greeting = card.kind === "first" || card.kind === "thanks";
-  // The focus notice has no name: its first row is a fixed greeting.
-  const rowOne = card.kind === "focus" ? "WHILE AWAY" : name;
-  const twoRows = (named || card.kind === "focus") && !greeting && amount.big !== "";
-
-  if (greeting) {
+  if (inBeat && beatFont !== null) {
+    // The whole width, centred, no icon yet: who it is comes first.
+    const half = Math.floor((FRONT_W - (textWidth(name, beatFont) - 1)) / 2);
+    texts.push(text("f.l1", FRONT_W / 2 + Math.max(-half, Math.min(half, slide)), ONE_Y, name, { font: beatFont, color: NAME_COLOR, align: "top_mid", z: 2 }));
+    textEnd = FRONT_W;
+  } else if (greeting) {
     const word =
       card.kind === "first" ? (named ? "HI" : "WELCOME") : named ? "TY" : card.amount > 1 ? "TY ALL!" : "THANK YOU";
     const wordW = textWidth(word + " ", "bold");
@@ -246,7 +335,7 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
     if (named && textWidth(name, "bold") - 1 <= room) {
       // Short names: one bold line, "HI NAME" / "TY NAME".
       texts.push(text("f.pre", TEXT_X, ONE_Y, word, { font: "bold", color: shade.light, z: 2 }));
-      texts.push(nameText("f.l1", TEXT_X + wordW, ONE_Y, name, "bold", room));
+      texts.push(nameText("f.l1", TEXT_X + wordW + nudge(name, "bold", room), ONE_Y, name, "bold", room));
       textEnd = Math.min(FRONT_W, TEXT_X + wordW + textWidth(name, "bold"));
     } else if (named) {
       // Longer names: the greeting on row 1, the name on row 2 (bold if it fits, else small, else scrolling).
@@ -254,7 +343,7 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
       const room2 = TEXT_W;
       const nameFont: Font = textWidth(name, "bold") - 1 <= room2 ? "bold" : "small";
       texts.push(text("f.pre", TEXT_X, NAME_Y, long, { font: "small", color: shade.light, z: 2 }));
-      texts.push(nameText("f.l1", TEXT_X, nameFont === "bold" ? BIG_Y : SMALL_ON_BIG_Y, name, nameFont, room2));
+      texts.push(nameText("f.l1", TEXT_X + (nameFont === "bold" ? nudge(name, "bold", room2) : 0), nameFont === "bold" ? BIG_Y : SMALL_ON_BIG_Y, name, nameFont, room2));
       textEnd = Math.min(FRONT_W, TEXT_X + Math.max(textWidth(long, "small"), textWidth(name, nameFont)));
     } else {
       // Names off: icon + one word, centred. Bold, or condensed when bold is too wide.
@@ -267,10 +356,17 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
     }
   } else if (twoRows) {
     const room = TEXT_W - (badgeW > 0 ? badgeW + 1 : 0);
-    texts.push(nameText("f.l1", TEXT_X, NAME_Y, rowOne, "small", room));
-    const { a, font } = fitAmount(amount, TEXT_W);
-    textEnd = Math.min(FRONT_W, TEXT_X + Math.max(textWidth(rowOne, "small"), pieceWidth(a, font)));
-    pushAmount(texts, a, font, TEXT_X, BIG_Y, SMALL_ON_BIG_Y, shade);
+    const fitsRow = textWidth(rowOne, "small") - 1 <= room;
+    texts.push(nameText("f.l1", TEXT_X + (fitsRow && beatFont === null ? nudge(rowOne, "small", room) : 0), NAME_Y, rowOne, "small", room));
+    // Fit by the final number so the row does not change font while it counts.
+    const fitted = fitAmount(amountParts(card, card.amount), TEXT_W);
+    const a = fitted.a.unit === "" ? { ...amount, unit: "" } : amount;
+    const font = fitted.font;
+    textEnd = Math.min(FRONT_W, TEXT_X + Math.max(textWidth(rowOne, "small"), pieceWidth(fitted.a, font)));
+    // Punch: the number is near-white for the frame it lands (or ticks), and 1 px high on landing.
+    const lit = st.punch && (roll.landed || roll.ticking);
+    const big: Shade = lit ? { main: roll.landed ? "#FFFFFF" : shade.light, light: shade.light, dark: shade.dark } : shade;
+    pushAmount(texts, a, font, TEXT_X, BIG_Y - (st.punch && roll.landed ? 1 : 0), SMALL_ON_BIG_Y, big, shade.light, textWidth(fitted.a.big, font));
   } else {
     // Names off (or a card with nothing else): icon + amount, centred as one group.
     const label = amount.big !== "" ? amount : { pre: "", big: name !== "" ? name : card.kind.toUpperCase(), unit: "" };
@@ -281,9 +377,24 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
     textEnd = iconX + w;
   }
 
-  const fx = fxLayer(card.tier, age, iconX, textEnd, shade);
+  // Effects run on the reveal's clock; a gift count that lands sets the burst off again.
+  const landAge = card.kind === "gift" && st.burst && view.rollFrom !== undefined ? (view.rollAgeMs ?? 0) - Math.min(1500, 80 * (card.amount - view.rollFrom) + 300) : -1;
+  const sinceIcon = age - tl.b;
+  const fx = fxLayer(card.tier, sinceR, landAge >= 0 ? landAge : sinceIcon, iconX, textEnd, shade, st);
   if (fx !== null) out.push(fx);
-  out.push({ id: "f.icon", type: "xpmbitmap", data: iconXpm(card.kind, shade), x: iconX, y: 0, align: "top_left", z_index: 1, display: "front" });
+
+  // Icon: drops in with a 1 px overshoot, hops on big tiers, and the thank-you heart beats.
+  let iconY = 0;
+  if (st.settle && beatFont !== null) iconY = sinceIcon < ANIM_FRAME_MS ? -2 : sinceIcon < 2 * ANIM_FRAME_MS ? 1 : 0;
+  else if (st.settle && st.entrance !== "wipe") iconY = sinceR < 0 ? -2 : sinceR < ANIM_FRAME_MS ? 2 : 0;
+  else if (st.settle) iconY = sinceR >= 0 && sinceR < ANIM_FRAME_MS ? 1 : 0;
+  if (st.hop && card.tier >= 4 && sinceR > 1000 && sinceR % 1000 < ANIM_FRAME_MS) iconY = -1;
+  let iconShade = shade;
+  if (card.kind === "thanks" && st.heartbeat > 0 && sinceR >= 0 && (st.heartbeat === 2 || sinceR < 1000)) {
+    const p = sinceR % 1000;
+    if (p < ANIM_FRAME_MS || (p >= 2 * ANIM_FRAME_MS && p < 3 * ANIM_FRAME_MS)) iconShade = { main: shade.light, light: "#FFFFFF", dark: shade.main };
+  }
+  if (!inBeat) out.push({ id: "f.icon", type: "xpmbitmap", data: iconXpm(card.kind, iconShade), x: iconX, y: iconY, align: "top_left", z_index: 1, display: "front" });
   for (const t of texts) out.push(t);
 
   if (badge !== "") {
@@ -292,17 +403,47 @@ function cardScene(view: FrontView, card: FrontCard): El[] {
   }
 
   // Tier 5: a bright band sweeps across once after the entrance.
-  if (card.tier === 5 && age >= WIPE_MS && age < WIPE_MS + BAND_MS) {
-    const t = (age - WIPE_MS) / BAND_MS;
+  if (st.band && card.tier === 5 && sinceR >= 0 && sinceR < BAND_MS) {
+    const t = sinceR / BAND_MS;
     const x = Math.round(-12 + t * (FRONT_W + 12));
     out.push(rect("f.band", Math.max(0, x), 0, Math.min(12, 12 + x, FRONT_W - Math.max(0, x)), FRONT_H, { color: shade.light, z: 6 }));
   }
 
-  // Entrance: a short wipe from the left with a bright leading edge.
-  if (age < WIPE_MS) {
-    const reveal = Math.max(0, Math.min(FRONT_W, Math.round((FRONT_W * age) / WIPE_MS)));
+  const exitAge = view.exitAgeMs;
+  if (exitAge !== undefined && st.exit !== "none") {
+    // Exit. Wipe: black follows a bright edge left to right. Iris: closes to a line that shrinks away.
+    if (st.exit === "wipe") {
+      const gone = Math.min(FRONT_W, Math.round((FRONT_W * (exitAge + ANIM_FRAME_MS)) / 250));
+      out.push(rect("f.cover", 0, 0, gone, FRONT_H, { color: "#000000", z: 8 }));
+      if (gone < FRONT_W) out.push(rect("f.edge", gone, 0, 2, FRONT_H, { color: shade.light, z: 9 }));
+    } else {
+      const step = Math.floor(exitAge / ANIM_FRAME_MS);
+      const h = step === 0 ? 4 : 7;
+      out.push(rect("f.cover", 0, 0, FRONT_W, step >= 2 ? FRONT_H : h, { color: "#000000", z: 8 }));
+      if (step < 2) out.push(rect("f.cover2", 0, FRONT_H - h, FRONT_W, h, { color: "#000000", z: 8 }));
+      if (step === 2) out.push(rect("f.edge", 24, 7, 24, 2, { color: shade.light, z: 9 }));
+    }
+  } else if (age < tl.a) {
+    // Anticipation: black, a dot that blinks (long waits only), then a line charging out from the centre.
+    out.push(rect("f.cover", 0, 0, FRONT_W, FRONT_H, { color: "#000000", z: 8 }));
+    const lineMs = 250;
+    const left = tl.a - age;
+    if (left > lineMs) {
+      if (Math.floor(age / ANIM_FRAME_MS) % 2 === 0) out.push(rect("f.edge", 35, 7, 2, 2, { color: shade.main, z: 9 }));
+    } else {
+      const w = left > ANIM_FRAME_MS ? 20 : FRONT_W;
+      out.push(rect("f.edge", (FRONT_W - w) / 2, 7, w, 2, { color: left > ANIM_FRAME_MS ? shade.main : shade.light, z: 9 }));
+    }
+  } else if (age < tl.r && st.entrance === "wipe") {
+    // Entrance: a short wipe from the left with a bright leading edge.
+    const reveal = Math.max(0, Math.min(FRONT_W, Math.round((FRONT_W * (age - tl.a)) / WIPE_MS)));
     out.push(rect("f.cover", reveal, 0, FRONT_W - reveal, FRONT_H, { color: "#000000", z: 8 }));
     if (reveal >= 2) out.push(rect("f.edge", reveal - 2, 0, 2, FRONT_H, { color: shade.light, z: 9 }));
+  } else if (age < tl.r && st.entrance === "iris") {
+    // Entrance: opens from the middle rows outwards, two frames.
+    const h = age - tl.a < ANIM_FRAME_MS ? 5 : 2;
+    out.push(rect("f.cover", 0, 0, FRONT_W, h, { color: "#000000", z: 8 }));
+    out.push(rect("f.cover2", 0, FRONT_H - h, FRONT_W, h, { color: "#000000", z: 8 }));
   }
   return out;
 }
@@ -317,18 +458,21 @@ function nameText(id: string, x: number, y: number, name: string, font: Font, ro
   });
 }
 
-function pushAmount(out: El[], a: Amount, font: Font, x: number, bigY: number, smallY: number, shade: Shade): void {
+function pushAmount(out: El[], a: Amount, font: Font, x: number, bigY: number, smallY: number, shade: Shade, unitColor = shade.light, bigW = textWidth(a.big, font)): void {
   let cx = x;
   if (a.pre !== "") {
-    out.push(text("f.unit", cx, smallY, a.pre, { font: "small", color: shade.light, z: 2 }));
+    out.push(text("f.unit", cx, smallY, a.pre, { font: "small", color: unitColor, z: 2 }));
     cx += textWidth(a.pre, "small");
   }
   if (a.big !== "") {
-    out.push(text("f.big", cx, bigY, a.big, { font, color: shade.main, z: 2 }));
-    cx += textWidth(a.big, font);
+    // Right-aligned inside its final width, so a rolling number grows leftwards and the unit stays put.
+    // A gift count keeps its "x" in place instead.
+    if (a.big.charAt(0) === "x") out.push(text("f.big", cx, bigY, a.big, { font, color: shade.main, z: 2 }));
+    else out.push(text("f.big", cx + bigW - 1, bigY, a.big, { font, color: shade.main, align: "top_right", z: 2 }));
+    cx += bigW;
   }
   if (a.unit !== "") {
-    out.push(text("f.unit", cx, smallY, a.unit, { font: "small", color: shade.light, z: 2 }));
+    out.push(text("f.unit", cx, smallY, a.unit, { font: "small", color: unitColor, z: 2 }));
   }
 }
 
@@ -365,15 +509,16 @@ function ringIndex(x: number, y: number): number {
 }
 
 /** The effects layer for a card, or null when the tier has none (tier 1). */
-function fxLayer(tier: Tier, age: number, iconX: number, textEnd: number, shade: Shade): El | null {
-  if (tier < 2) return null;
-  const settled = age >= WIPE_MS;
+function fxLayer(tier: Tier, since: number, burstAge: number, iconX: number, textEnd: number, shade: Shade, st: Style): El | null {
+  if (tier < 2 || (!st.flash && !st.march && tier > 3)) return tier < 2 ? null : staticFrame(shade);
+  const settled = since >= 0;
+  const age = since + WIPE_MS;
   const rows: string[] = [];
 
-  if (settled && age < WIPE_MS + FLASH_MS) {
+  if (st.flash && settled && age < WIPE_MS + FLASH_MS) {
     // Tier 2+: one flash frame right after the entrance.
     for (let y = 0; y < FRONT_H; y++) rows.push(FLASH);
-  } else if (tier <= 3) {
+  } else if (tier <= 3 || !st.march) {
     // A calm 1 px frame in the dark tier colour.
     const edge = repeat("c", FRONT_W);
     rows.push(edge);
@@ -396,7 +541,7 @@ function fxLayer(tier: Tier, age: number, iconX: number, textEnd: number, shade:
   }
 
   // Tier 3+: sparkles in the free space right of the text and left of a centred icon.
-  if (tier >= 3 && settled) {
+  if (st.sparkles && tier >= 3 && settled && !(st.burst && burstAge < 900)) {
     const zones: Array<[number, number]> = [];
     if (FRONT_W - textEnd >= 5) zones.push([textEnd + 2, FRONT_W - 3]);
     if (iconX >= 5) zones.push([2, iconX - 3]);
@@ -417,7 +562,38 @@ function fxLayer(tier: Tier, age: number, iconX: number, textEnd: number, shade:
     }
   }
 
+  // Burst: sparks shot from the icon across the card, slowing and falling as they go; more on bigger
+  // tiers. While they fly the layer sits above the text (its empty pixels are see-through).
+  const bursting = st.burst && tier >= 3 && burstAge >= 0 && burstAge < 875;
+  if (bursting) {
+    const k = Math.floor(burstAge / ANIM_FRAME_MS) + 1;
+    const reach = 1 - Math.pow(1 - k / 7, 1.6);
+    const count = tier === 3 ? 8 : tier === 4 ? 12 : 16;
+    for (let n = 0; n < count; n++) {
+      const dx = 18 + hash(n * 7 + 1, 31) * 46;
+      const dy = (hash(n * 13 + 5, 97) - 0.5) * 13;
+      const x = Math.round(iconX + 8 + dx * reach);
+      const y = Math.round(7 + dy * reach + k * k * 0.07);
+      if (y < 1 || y > FRONT_H - 2 || x > FRONT_W - 3) continue;
+      // They fade: white head with a tail, then the light colour, then the dark one.
+      const c = k <= 3 ? "w" : k <= 5 ? "b" : "c";
+      rows[y] = put(rows[y], x, c);
+      rows[y] = put(rows[y], x - 1, k <= 3 ? "b" : "c");
+      if (k <= 3) rows[y] = put(rows[y], x - 2, "c");
+    }
+  }
+  const flashing = st.flash && settled && age < WIPE_MS + FLASH_MS;
+
   const palette = "! XPM2\n" + FRONT_W + " " + FRONT_H + " 6 1\n. c none\na c " + shade.main + "\nb c " + shade.light + "\nc c " + shade.dark + "\nd c " + scale(shade.main, 0.3) + "\nw c #FFFFFF\n";
-  return { id: "f.bg", type: "xpmbitmap", data: palette + rows.join("\n"), x: 0, y: 0, align: "top_left", z_index: 0, display: "front" };
+  return { id: "f.bg", type: "xpmbitmap", data: palette + rows.join("\n"), x: 0, y: 0, align: "top_left", z_index: bursting && !flashing ? 5 : 0, display: "front" };
 }
 
+
+/** A calm 1 px frame, for styles with no moving effects. */
+function staticFrame(shade: Shade): El {
+  const edge = repeat("c", FRONT_W);
+  const rows: string[] = [edge];
+  for (let y = 1; y < FRONT_H - 1; y++) rows.push("c" + INNER + "c");
+  rows.push(edge);
+  return { id: "f.bg", type: "xpmbitmap", data: "! XPM2\n" + FRONT_W + " " + FRONT_H + " 2 1\n. c none\nc c " + shade.dark + "\n" + rows.join("\n"), x: 0, y: 0, align: "top_left", z_index: 0, display: "front" };
+}

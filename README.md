@@ -55,6 +55,7 @@ Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's
 Open the app's settings on the BUSY Bar or in its web interface:
 
 - **Twitch channel**: your channel name (or its URL). Empty plays the demo.
+- **Card animations**: *Hype* (default): a build-up that grows with the tier, the supporter's name alone and big first, the amount counting up, sparks, and a clean exit. *Still*: cards cut in and out with no motion, for cameras that blow out moving LEDs or streamers who want calm.
 - **Front display faces**: *the camera* (default) or *me*. See [Where to put the bar](#where-to-put-the-bar).
 - **Chat source**: *Twitch, no account needed* (default), *Streamer.bot inbox* (see below) or *Demo showreel*.
 - **Your name for mentions**: messages naming you go to the queue. Empty uses the channel name.
@@ -92,7 +93,7 @@ It asks the bar for the screen about once a second while the page is open, and n
 | Raid | Rocket, raider, viewers | 1, 10, 50, 200, 1,000 viewers |
 | First-time chatter | Sprout, "HELLO NAME" | |
 
-Bigger tiers hold longer (4 s up to 10 s) and get more effects: a flash, sparkles, a marching border, a colour sweep. The top tier stays until you press OK (15 s at most). When several arrive together they wait their turn, the biggest first, with a "+N" badge. Gifts from one gifter within 10 seconds join one card.
+Bigger tiers hold longer (4 s up to 10 s) and get more effects: a longer build-up, a flash, a burst of sparks, a marching border, a colour sweep. The top tier stays until you press OK (15 s at most). When several arrive together they wait their turn, the biggest first, with a "+N" badge. Gifts from one gifter within 10 seconds join one card.
 
 ## How it gets chat with no account
 

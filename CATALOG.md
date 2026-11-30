@@ -7,7 +7,8 @@ No account, no helper app, no API key: type your channel name and it works. With
 ## On camera
 
 - **Cheers, subs, gift bombs and raids** light up with the supporter's name, the amount and pixel art, in the colour of their tier (Twitch's gem colours for Bits).
-- **Bigger moments get more**: a flash, sparkles, a marching border, a colour sweep, and a longer hold. The top tier stays until you press OK.
+- **The name comes first**: big and alone for a beat, so it reads on stream, then the amount counts up.
+- **Bigger moments get more**: a longer build-up, a burst of sparks, a marching border, a colour sweep, and a longer hold. The top tier stays until you press OK. Prefer calm? Switch animations to *Still*.
 - **A gift bomb is one card** with a rolling count, not twenty.
 - **"THANK YOU, NAME"** plays when you mark a supporter done.
 - **Chat rain** between moments: each message drops a pixel in the chatter's colour, so the desk looks alive.
@@ -32,4 +33,4 @@ No account, no helper app, no API key: type your channel name and it works. With
 
 ## Setup
 
-Settings: your Twitch channel, which way the front faces (the camera or you), your name for mentions, names on the front, the smallest cheer shown, whose text to show, extra blocked words, sounds. Chat comes from the free public service recent-messages.robotty.de, a few seconds behind live; only the channel name leaves the bar. Streamer.bot users can feed it from a Streamer.bot action instead (firmware 1.4.1 or later): see the project's README.
+Settings: your Twitch channel, which way the front faces (the camera or you), card animations (Hype or Still), your name for mentions, names on the front, the smallest cheer shown, whose text to show, extra blocked words, sounds. Chat comes from the free public service recent-messages.robotty.de, a few seconds behind live; only the channel name leaves the bar. Streamer.bot users can feed it from a Streamer.bot action instead (firmware 1.4.1 or later): see the project's README.

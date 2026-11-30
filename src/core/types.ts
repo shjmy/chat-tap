@@ -173,7 +173,11 @@ export interface Settings {
    * text. "me": the bar sits by the monitor, off camera, and the front also shows the queue's text.
    */
   readonly faces: Faces;
+  /** Card animations: "hype" (default) or "still" (cards cut in and out, no motion). */
+  readonly animations: Animations;
 }
+
+export type Animations = "hype" | "still";
 
 export type Faces = "camera" | "me";
 
@@ -188,4 +192,5 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   firstOnFront: true,
   faces: "camera",
+  animations: "hype",
 };

@@ -46,7 +46,9 @@ function checkElements(els: readonly El[], display: "front" | "back"): void {
     assert.ok(el.y >= -2 && el.y <= maxH, `${el.id} y ${el.y}`);
     if (el.type === "xpmbitmap") {
       const { w, h } = checkXpm(el.data);
-      assert.ok(el.x + w <= maxW && el.y + h <= maxH, `${el.id} bitmap inside`);
+      // The front icon may bounce up to 2 px below the edge for a frame; the firmware clips it.
+      const bounce = el.id === "f.icon" ? 2 : 0;
+      assert.ok(el.x + w <= maxW && el.y + h <= maxH + bounce, `${el.id} bitmap inside`);
     }
     if (el.type === "rectangle") {
       assert.ok(el.width >= 1 && el.height >= 1, `${el.id} size`);
@@ -187,12 +189,13 @@ test("every card kind and tier fits the front, with valid elements, at every sta
 test("front ids are stable across frames of the same card", () => {
   const c = card("cheer", "PixelPanda", 5000, 4);
   const ids = (age: number) => frontScene(frontView(c, age), age).elements.map((e) => e.id).sort().join(",");
-  assert.equal(ids(1000), ids(5000));
-  assert.equal(ids(1000), ids(1125));
+  // After the entrance and the name beat (about 2 s for tier 4 in the default style).
+  assert.equal(ids(3000), ids(5000));
+  assert.equal(ids(3000), ids(3125));
   // The entrance adds only the cover and edge slots.
   const entering = frontScene(frontView(c, 100), 100).elements.map((e) => e.id);
   assert.ok(entering.includes("f.cover"));
-  assert.ok(!frontScene(frontView(c, 1000), 1000).elements.some((e) => e.id === "f.cover"));
+  assert.ok(!frontScene(frontView(c, 3000), 3000).elements.some((e) => e.id === "f.cover"));
 });
 
 test("an id never changes type", () => {
