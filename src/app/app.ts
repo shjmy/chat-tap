@@ -4,7 +4,7 @@
 
 import manifest from "../appmeta/manifest.json";
 import { clear, draw, play, readSettings } from "./api.ts";
-import { pollInbox, INBOX_POLL_MS, type InboxStatus } from "./inbox.ts";
+import { inboxStatus, pollInbox, INBOX_POLL_MS, type InboxStatus } from "./inbox.ts";
 import { pollRobotty } from "./robotty.ts";
 import { Classifier, isMention, modSignal } from "../core/classify.ts";
 import { DEMO_BLOCKED_WORDS, DEMO_CHANNEL, DEMO_LOOP_MS, DEMO_SCRIPT, demoLine } from "../core/demo.ts";
@@ -38,6 +38,8 @@ const SETTLED_MS = 1000;
 const CARD_ANIM_MS = 1500;
 /** The back is rebuilt about once a second while chat moves (it costs tens of ms); a button redraws it at once. */
 const BACK_MIN_MS = 1000;
+/** With nothing new, the back is still rebuilt this often (the chat rate in the status strip). */
+const BACK_IDLE_MS = 5000;
 /** Chimes never overlap: at most one every this many ms. */
 const SOUND_GAP_MS = 900;
 /** A card that has been on screen this long is the "first time" "HI" card's hold. */
@@ -90,8 +92,8 @@ function connOf(status: PollStatus): ConnState {
   }
 }
 
-function inboxConn(status: InboxStatus | null): ConnState {
-  if (status === null || status === "starting") return "joining";
+function inboxConn(status: InboxStatus): ConnState {
+  if (status === "starting") return "joining";
   return status === "ok" ? "live" : "offline";
 }
 
@@ -156,6 +158,7 @@ export async function start(): Promise<void> {
     if (ev === null) return;
     if (ev.kind === "deleted" || ev.kind === "cleared") {
       model.ingest(ev, now);
+      backDirty = true;
       return;
     }
     const who = safeWho(ev.who);
@@ -164,6 +167,12 @@ export async function start(): Promise<void> {
   };
 
   const pumpDemo = (now: number): void => {
+    // After a clock jump, start the script over instead of replaying every missed line in one frame.
+    if (now - demoStart > DEMO_LOOP_MS) {
+      demoStart = now;
+      demoIndex = 0;
+      demoLoop++;
+    }
     while (now - demoStart >= DEMO_SCRIPT[demoIndex].afterMs) {
       ingest(classifier.classify(demoLine(demoIndex, now, demoLoop), { myName, cursor: 0, now }), now);
       demoIndex++;
@@ -245,7 +254,8 @@ export async function start(): Promise<void> {
 
   const conn = (): ConnState => {
     if (demo) return "demo";
-    return settings.source === "inbox" ? inboxConn(inboxState) : connOf(pollStatus);
+    // inboxStatus() rather than the last poll's result, so a call that hangs shows as offline.
+    return settings.source === "inbox" ? inboxConn(inboxStatus()) : connOf(pollStatus);
   };
 
   const buildBack = (now: number): El[] => {
@@ -346,7 +356,7 @@ export async function start(): Promise<void> {
     const frontDue = frontMoving || rain.falling.length > 0 || now - lastFrontAt >= SETTLED_MS;
     // While a card enters the front gets every frame; the back waits unless a button was pressed.
     const entering = model.currentCard !== null && now - (model.currentShownAt ?? now) < CARD_ANIM_MS;
-    const backDue = pressed || (!entering && (backDirty || now - lastBackAt >= SETTLED_MS) && now - lastBackAt >= BACK_MIN_MS);
+    const backDue = pressed || (!entering && (backDirty || now - lastBackAt >= BACK_IDLE_MS) && now - lastBackAt >= BACK_MIN_MS);
     if (!frontDue && !backDue) return;
 
     let front = drawnFront;
@@ -380,11 +390,16 @@ export async function start(): Promise<void> {
         drawnBack = back;
       })
       .catch((e: unknown) => {
-        // The screen is in an unknown state: send everything again next frame.
-        drawnFront = [];
-        drawnBack = [];
-        backDirty = true;
         report("draw")(e);
+        // The screen is in an unknown state. Clear all of the app's elements (clearing ids one by one would
+        // fail on any id that is already gone), then send everything again next frame.
+        return clear(APP)
+          .catch(() => undefined) // "not displaying anything" is fine here
+          .then(() => {
+            drawnFront = [];
+            drawnBack = [];
+            backDirty = true;
+          });
       })
       .then(() => {
         drawing = false;
