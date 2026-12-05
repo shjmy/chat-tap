@@ -1,8 +1,8 @@
 # Chat Tap
 
-**Thank your supporters on camera, never miss a chatter.** A Twitch companion for streamers: the front display faces your webcam and celebrates every cheer, sub, gift bomb and raid; the back display faces you and keeps a queue of the chat that needs you.
+**For Twitch streamers: every cheer, sub and raid thanked on camera.** The front display faces your webcam and celebrates every cheer, sub, gift bomb and raid; the back display faces you and keeps a queue of the chat that needs you, so nobody is missed.
 
-No account, no helper app, no API key: type your channel name and it works. With no channel set, a scripted demo plays so you can try everything straight away.
+No account, no helper app, no API key: type your channel name and it works. **Leave the channel empty and a showreel plays**, credits and all, so you can see everything straight away.
 
 ## On camera
 
@@ -11,6 +11,7 @@ No account, no helper app, no API key: type your channel name and it works. With
 - **Bigger moments get more**: a longer build-up, a burst of sparks, a marching border, a colour sweep, and a longer hold. The top tier stays until you press OK. Prefer calm? Switch animations to *Still*.
 - **A gift bomb is one card** with a rolling count, not twenty.
 - **"THANK YOU, NAME"** plays when you mark a supporter done.
+- **End credits**: when the stream ends, everyone who supported it rolls across the front like a film's credits, biggest first, then "THANKS FOR WATCHING".
 - **Chat rain** between moments: each message drops a pixel in the chatter's colour, so the desk looks alive.
 - **Safe for stream**: the front never shows text a viewer typed, names pass a word filter, and you can turn names off.
 
@@ -26,7 +27,7 @@ No account, no helper app, no API key: type your channel name and it works. With
 ## Controls
 
 - **Wheel press**: mark the selected item done (a supporter gets a thank-you on the front).
-- **Wheel press, long**: mark every paid item done.
+- **Wheel press, long**: mark every paid item done. With none left, roll the end credits.
 - **Wheel turn**: move through the queue, then the running chat.
 - **Start**: focus on or off. **Long Start**: private on or off.
 - **Back**: exit.
