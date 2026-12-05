@@ -30,6 +30,7 @@ import type {
 } from "./types.ts";
 import { DEFAULT_SETTINGS } from "./types.ts";
 import { MAX_HOLD_MS } from "./tiers.ts";
+import { creditsDuration, Supporters, type CreditsRoll } from "./credits.ts";
 
 // ---- tunables ----
 
@@ -171,11 +172,14 @@ function cardAmount(ev: PaidEvent): number {
 /** Order of the front queue: thanks and notices (the streamer just acted), then top-tier cards, then by tier. */
 function cardRank(card: FrontCard): number {
   if (card.kind === "thanks" || card.kind === "focus") return 200;
+  // The credits wait until every other card has played.
+  if (card.kind === "credits") return 0;
   return card.tier === 5 ? 100 : card.tier * 10;
 }
 
-function effectiveHold(holdMs: number): number {
-  return holdMs <= 0 ? MAX_HOLD_MS : Math.min(holdMs, MAX_HOLD_MS);
+function effectiveHold(card: FrontCard): number {
+  if (card.kind === "credits") return card.holdMs; // the roll runs to its end
+  return card.holdMs <= 0 ? MAX_HOLD_MS : Math.min(card.holdMs, MAX_HOLD_MS);
 }
 
 export class ChatModel {
@@ -214,6 +218,8 @@ export class ChatModel {
   private rateSec: number[] = new Array<number>(RATE_WINDOW_S).fill(-1);
   private rateCount: number[] = new Array<number>(RATE_WINDOW_S).fill(0);
   private lastPaid: number | null = null;
+  private supporters = new Supporters();
+  private roll: CreditsRoll | null = null;
   private lastTickAt = -Infinity;
 
   constructor(options: ModelOptions) {
@@ -240,6 +246,16 @@ export class ChatModel {
   /** When the current card leaves on its own, or null. */
   get currentEndsAt(): number | null {
     return this.current ? this.current.endsAt : null;
+  }
+
+  /** The pages of the latest end-credits roll (for a "credits" card), or null. */
+  get credits(): CreditsRoll | null {
+    return this.roll;
+  }
+
+  /** How many people supported since the start (or the last reset). */
+  get supporterCount(): number {
+    return this.supporters.size;
   }
 
   /** Cards waiting behind the current one, including ones merged away by the cap (the "+N" badge). */
@@ -331,7 +347,11 @@ export class ChatModel {
 
     if (ev.backfill) return; // D4: history is never celebrated nor queued.
 
-    if (isPaid(ev)) this.lastPaid = now;
+    if (isPaid(ev)) {
+      this.lastPaid = now;
+      // A gift bomb's per-recipient lines are counted with the bomb.
+      if (!(ev.kind === "gift" && ev.partOfBomb)) this.supporters.add(ev, this.nameFor(ev.who));
+    }
 
     switch (ev.kind) {
       case "chat":
@@ -376,6 +396,11 @@ export class ChatModel {
    * own event, or when the queue is empty. Returns true when something changed.
    */
   handleTop(now: number): boolean {
+    // OK during the credits stops them.
+    if (this.current && this.current.entry.card.kind === "credits") {
+      this.current = null;
+      return true;
+    }
     const index = this.currentPage === "queue" ? this.selectedIndex : 0;
     const item = this.needs[index];
     let changed = false;
@@ -433,6 +458,27 @@ export class ChatModel {
       this.pushThanks(`ty-all:${now}`, "", paid.length, tier, null, now);
     }
     return paid.length;
+  }
+
+  /**
+   * End credits: the stream's supporters roll across the front, biggest first, then "THANKS FOR WATCHING".
+   * They wait until the cards ahead of them have played. Not while focused. Returns true when queued.
+   */
+  rollCredits(now: number): boolean {
+    if (this.focusOn) return false;
+    if (this.current?.entry.card.kind === "credits" || this.pending.some((e) => e.card.kind === "credits")) return false;
+    const roll = this.supporters.roll(this.settings.namesOnFront);
+    this.roll = roll;
+    let tier: Tier = 1;
+    for (const line of roll.lines) if (line.tier > tier) tier = line.tier;
+    const card: FrontCard = { id: `credits:${now}`, kind: "credits", name: "", amount: roll.total, tier, holdMs: creditsDuration(roll), at: now };
+    this.pushCard({ card, login: null, sourceIds: [], seq: this.seq++ });
+    return true;
+  }
+
+  /** Forget the supporters (the demo starts a new show each pass). */
+  resetSupporters(): void {
+    this.supporters.clear();
   }
 
   /**
@@ -567,7 +613,7 @@ export class ChatModel {
     };
     if (this.current && this.current.entry.card.id === group.cardId) {
       update(this.current.entry);
-      this.current.endsAt = now + effectiveHold(holdMs);
+      this.current.endsAt = now + effectiveHold(this.current.entry.card);
       return;
     }
     const waiting = this.pending.find((e) => e.card.id === group.cardId);
@@ -640,7 +686,7 @@ export class ChatModel {
     }
     const entry = this.pending.splice(best, 1)[0];
     if (this.pending.length === 0) this.overflow = 0;
-    this.current = { entry, shownAt: now, endsAt: now + effectiveHold(entry.card.holdMs) };
+    this.current = { entry, shownAt: now, endsAt: now + effectiveHold(entry.card) };
     this.cue(entry.card.kind, entry.card.tier);
     return true;
   }
@@ -789,6 +835,12 @@ export class ChatModel {
     this.removeNeedsWhere((n) => n.event.who.login === login);
     this.pending = this.pending.filter((e) => e.login !== login);
     this.giftGroups = this.giftGroups.filter((g) => g.gifter !== login);
+    this.supporters.remove(login);
+    // A roll that is waiting or playing loses them too (its pages are read each frame).
+    if (this.roll !== null) {
+      const lines = this.roll.lines.filter((l) => l.login !== login);
+      if (lines.length !== this.roll.lines.length) this.roll = { ...this.roll, lines, total: this.roll.total - 1 };
+    }
     // A timed-out supporter's card is cut short; the next tick shows what is waiting.
     if (this.current && this.current.entry.login === login) this.current = null;
   }

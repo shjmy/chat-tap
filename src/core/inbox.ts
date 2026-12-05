@@ -16,7 +16,7 @@ export const MAX_NAME_LENGTH = 25;
 /** Longest raw line looked at; longer lines are skipped as malformed. */
 export const MAX_LINE_LENGTH = 2000;
 
-export type InboxKind = "chat" | "cheer" | "sub" | "gift" | "raid" | "tip" | "follow" | "superchat" | "member";
+export type InboxKind = "chat" | "cheer" | "sub" | "gift" | "raid" | "tip" | "follow" | "superchat" | "member" | "end";
 export type InboxPlatform = "twitch" | "youtube" | "kick" | "tiktok" | "other";
 
 /** Every inbox event says where it came from. */
@@ -65,12 +65,21 @@ export interface InboxMember extends FromInbox {
   readonly backfill: boolean;
 }
 
+/** The stream ended (Streamer.bot's Stream Offline trigger): the app rolls the end credits. */
+export interface InboxEnd extends FromInbox {
+  readonly kind: "end";
+  readonly id: string;
+  readonly at: number;
+  readonly backfill: boolean;
+}
+
 /** What the parser returns: the shared ChatEvent kinds (tagged with their platform) plus the inbox-only kinds. */
 export type InboxEvent =
   | (Extract<ChatEvent, { kind: "chat" | "cheer" | "sub" | "gift" | "raid" }> & FromInbox)
   | InboxTip
   | InboxFollow
-  | InboxMember;
+  | InboxMember
+  | InboxEnd;
 
 export interface InboxParse {
   readonly events: InboxEvent[];
@@ -162,6 +171,8 @@ export function parseInboxLine(line: string, now: number, lineNo = 1, backfill =
       };
     case "follow":
       return { kind, platform, id, at, who, backfill };
+    case "end":
+      return { kind, platform, id, at, backfill };
     case "member":
       return {
         kind,
@@ -179,13 +190,15 @@ export function parseInboxLine(line: string, now: number, lineNo = 1, backfill =
 
 /**
  * The shared ChatEvent for an inbox event whose kind exists in types.ts (chat, cheer, sub, gift, raid), without the
- * platform tag. Null for tips, Super Chats, follows and memberships until types.ts has kinds for them.
+ * platform tag. Null for tips, Super Chats, follows and memberships until types.ts has kinds for them, and for the
+ * stream's end (the app handles that itself).
  */
 export function toChatEvent(event: InboxEvent): ChatEvent | null {
   switch (event.kind) {
     case "tip":
     case "follow":
     case "member":
+    case "end":
       return null;
     default: {
       const { platform: _platform, ...rest } = event;
@@ -221,7 +234,7 @@ export function escapeField(field: string): string {
   return field.replace(/\\/g, "\\\\").replace(/\|/g, "\\p").replace(/\n/g, "\\n").replace(/\r/g, "\\r");
 }
 
-const KINDS: readonly InboxKind[] = ["chat", "cheer", "sub", "gift", "raid", "tip", "follow", "superchat", "member"];
+const KINDS: readonly InboxKind[] = ["chat", "cheer", "sub", "gift", "raid", "tip", "follow", "superchat", "member", "end"];
 
 function readKind(raw: string): InboxKind | null {
   const k = raw.trim().toLowerCase();

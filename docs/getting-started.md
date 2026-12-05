@@ -51,7 +51,7 @@ That's the only setting you need. The others are optional:
 | Do this | What happens |
 | --- | --- |
 | **Press the wheel** | Marks the item you're on as done. If it was a cheer, sub, gift or raid, the front shows **THANK YOU** and their name, on camera. |
-| **Hold the wheel down** | Marks every supporter as done at once, with one **TY ALL** on the front. |
+| **Hold the wheel down** | Marks every supporter as done at once, with one **TY ALL** on the front. Hold it again at the end of your stream to roll the **end credits**: everyone who supported you scrolls past, like at the end of a film. Press the wheel to stop them. |
 | **Turn the wheel** | Moves through your list. Keep turning past the end to read the running chat. Turn back to return. |
 | **Press Start** | Focus mode: the front goes calm and the chimes stop, but your list keeps filling. Press again to see what came in. |
 | **Hold Start down** | Private mode: hides everyone's messages on both sides. Hold again to show them. |

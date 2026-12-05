@@ -28,6 +28,8 @@ On the `Chat Tap` action's **Triggers** pane, right-click **Add** for each event
   a second, so on a very busy chat leave it off and let the inbox carry only the events)
 - YouTube: Super Chat, Super Sticker, New Sponsor, Membership Milestone, (Message)
 - Tips: Streamlabs Donation, StreamElements Tip, Ko-fi Donation
+- End credits: Twitch **Stream Offline** (or YouTube's broadcast ended). When the stream ends, Chat Tap rolls
+  everyone who supported it across the front. If your trigger isn't picked up, set `chatTapKind` = `end` as below.
 
 The action works out the kind from the trigger. To force one (say, a custom trigger), put a **Core > Arguments > Set
 Argument** sub-action `chatTapKind` = `tip` (or `cheer`, `sub`, ...) before the C# one.

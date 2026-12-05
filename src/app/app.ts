@@ -7,7 +7,7 @@ import { clear, draw, play, readSettings } from "./api.ts";
 import { inboxStatus, pollInbox, INBOX_POLL_MS, type InboxStatus } from "./inbox.ts";
 import { pollRobotty } from "./robotty.ts";
 import { Classifier, isMention, modSignal } from "../core/classify.ts";
-import { DEMO_BLOCKED_WORDS, DEMO_CHANNEL, DEMO_LOOP_MS, DEMO_SCRIPT, demoLine } from "../core/demo.ts";
+import { DEMO_BLOCKED_WORDS, DEMO_CHANNEL, DEMO_CREDITS_AT_MS, DEMO_LOOP_MS, DEMO_SCRIPT, demoLine } from "../core/demo.ts";
 import { WordFilter } from "../core/filter.ts";
 import { toChatEvent } from "../core/inbox.ts";
 import { ChatModel, type SoundCue } from "../core/model.ts";
@@ -150,6 +150,8 @@ export async function start(): Promise<void> {
   let demoStart = Date.now();
   let demoLoop = 0;
   let demoIndex = 0;
+  /** The pass whose end credits have been queued. */
+  let demoCreditsLoop = -1;
 
   /** Names go through the word filter once, as events arrive, so both screens get the safe name. */
   const safeWho = (who: Who): Who => {
@@ -176,6 +178,12 @@ export async function start(): Promise<void> {
       demoStart = now;
       demoIndex = 0;
       demoLoop++;
+      model.resetSupporters();
+    }
+    // The show's ending: the credits roll once the last card has played.
+    if (demoCreditsLoop !== demoLoop && now - demoStart >= DEMO_CREDITS_AT_MS) {
+      demoCreditsLoop = demoLoop;
+      model.rollCredits(now);
     }
     while (now - demoStart >= DEMO_SCRIPT[demoIndex].afterMs) {
       ingest(classifier.classify(demoLine(demoIndex, now, demoLoop), { myName, cursor: 0, now }), now);
@@ -184,6 +192,8 @@ export async function start(): Promise<void> {
         demoIndex = 0;
         demoLoop++;
         demoStart += DEMO_LOOP_MS;
+        // The credits have their snapshot; the next pass is a new audience.
+        model.resetSupporters();
       }
     }
   };
@@ -213,7 +223,14 @@ export async function start(): Promise<void> {
         if (result.status !== inboxState) backDirty = true;
         inboxState = result.status;
         const t = Date.now();
-        for (const e of result.events) ingest(toChatEvent(e), t);
+        for (const e of result.events) {
+          // Streamer.bot's Stream Offline: roll the end credits (never for a file from before the start).
+          if (e.kind === "end") {
+            if (!e.backfill) model.rollCredits(t);
+            continue;
+          }
+          ingest(toChatEvent(e), t);
+        }
       })
       .catch(report("inbox"));
   };
@@ -348,13 +365,14 @@ export async function start(): Promise<void> {
         ticker: buildTicker(now),
         style,
         exitAgeMs: exitAge,
+        credits: card !== null && card.kind === "credits" ? model.credits : null,
       },
       now,
     ).elements;
     const moving =
       card === null
         ? rain.falling.length > 0
-        : entering || card.tier >= 4 || (rollFrom > 0 && now - rollAt < CARD_ANIM_MS);
+        : entering || card.tier >= 4 || card.kind === "credits" || (rollFrom > 0 && now - rollAt < CARD_ANIM_MS);
     return { elements, moving };
   };
 
@@ -462,7 +480,8 @@ export async function start(): Promise<void> {
     } else if (event.key === "ok" && event.action === "short") {
       model.handleTop(now);
     } else if (event.key === "ok" && event.action === "long") {
-      model.clearPaid(now);
+      // With nobody left to thank one by one, a long press rolls the end credits.
+      if (model.clearPaid(now) === 0) model.rollCredits(now);
     } else if (event.key === "start" && event.action === "short") {
       model.setFocus(!model.focused, now);
     } else if (event.key === "start" && event.action === "long") {

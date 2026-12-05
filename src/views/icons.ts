@@ -20,6 +20,7 @@ export const KIND_MAIN: Partial<Record<CardKind, string>> = {
   thanks: "#FF7AA8", // heart pink
   mod: "#FFB02E", // warning amber
   focus: "#8CB4FF", // calm periwinkle for the "+N while you focused" notice
+  credits: "#FFC83C", // marquee gold for the end credits
 };
 
 export function mix(a: string, b: string, t: number): string {
@@ -180,6 +181,7 @@ const ART: Record<CardKind | "logo", readonly string[]> = {
   thanks: HEART,
   mod: ALERT,
   focus: BELL,
+  credits: HEART,
   logo: BUBBLE,
 };
 

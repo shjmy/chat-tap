@@ -12,6 +12,7 @@
 //   f.band  rect       tier 5 colour wipe
 //   f.cover rect + f.edge rect        entrance wipe from the left
 
+import { creditsPageAt, creditsPages, type CreditsPage, type CreditsRoll } from "../core/credits.ts";
 import type { Animations, CardKind, FrontCard, Tier } from "../core/types.ts";
 import { anim, CAP, FRONT_H, FRONT_W, fit, rect, text, textWidth, thousands, type El, type Font, type Scene } from "./el.ts";
 import { cardShade, iconXpm, LOGO_SHADE, scale, type Shade } from "./icons.ts";
@@ -52,6 +53,8 @@ export interface FrontView {
   readonly style?: StyleName;
   /** Set while the card is leaving: ms since the exit began. */
   readonly exitAgeMs?: number;
+  /** The end-credits roll, for a "credits" card. */
+  readonly credits?: CreditsRoll | null;
 }
 
 /** "hype": build-up, name first, count-up, sparks, exit. "still": cards cut in and out, no motion. */
@@ -107,7 +110,7 @@ const FX_QUEUE_IDLE_MS = 400;
 /** The animation file for a card's colour, or null when the card has none (tier 1, mod and focus notices). */
 export function fxName(card: FrontCard): string | null {
   if (card.kind === "thanks" || card.kind === "first") return card.kind;
-  if (card.kind === "mod" || card.kind === "focus" || card.tier < 2) return null;
+  if (card.kind === "mod" || card.kind === "focus" || card.kind === "credits" || card.tier < 2) return null;
   return "t" + card.tier;
 }
 
@@ -322,6 +325,7 @@ function fitAmount(a: Amount, maxW: number): { a: Amount; font: Font } {
 }
 
 function cardScene(view: FrontView, card: FrontCard): El[] {
+  if (card.kind === "credits") return creditsScene(view);
   const shade = cardShade(card.kind, card.tier);
   const age = view.cardAgeMs;
   const out: El[] = [];
@@ -636,4 +640,73 @@ function staticFrame(shade: Shade): El {
   for (let y = 1; y < FRONT_H - 1; y++) rows.push("c" + INNER + "c");
   rows.push(edge);
   return { id: "f.bg", type: "xpmbitmap", data: "! XPM2\n" + FRONT_W + " " + FRONT_H + " 2 1\n. c none\nc c " + shade.dark + "\n" + rows.join("\n"), x: 0, y: 0, align: "top_left", z_index: 0, display: "front" };
+}
+
+// ---- end credits ----
+
+/** Pages slide up into place over this long. */
+const CREDITS_SLIDE_MS = 250;
+const CREDITS_GOLD = "#FFC83C";
+
+/**
+ * The end credits: a title, one page per supporter (their art, name and biggest amount, in their tier's
+ * colour), "AND N MORE", then "THANKS FOR WATCHING". Each page slides up as the one before leaves.
+ */
+function creditsScene(view: FrontView): El[] {
+  const roll = view.credits ?? { lines: [], more: 0, total: 0, named: true };
+  const pages = creditsPages(roll);
+  const at = creditsPageAt(pages, view.cardAgeMs);
+  // Ids alternate between two sets so the leaving page and the arriving one never share an element.
+  const out = creditsPage(pages[at.index], "f.c" + (at.index % 2) + ".", 0);
+  if (at.index > 0 && at.since < CREDITS_SLIDE_MS) {
+    const t = at.since / CREDITS_SLIDE_MS;
+    const dy = Math.round(FRONT_H * (1 - t));
+    for (let i = 0; i < out.length; i++) out[i] = { ...out[i], y: out[i].y + dy };
+    for (const el of creditsPage(pages[at.index - 1], "f.c" + ((at.index - 1) % 2) + ".", dy - FRONT_H)) out.push(el);
+  }
+  // Closing like any card: the style's exit covers draw over the last page.
+  if (view.exitAgeMs !== undefined && STYLES[view.style ?? "hype"].exit !== "none") {
+    const step = Math.floor(view.exitAgeMs / ANIM_FRAME_MS);
+    const h = step === 0 ? 4 : step === 1 ? 7 : FRONT_H;
+    out.push(rect("f.cover", 0, 0, FRONT_W, h, { color: "#000000", z: 8 }));
+    out.push(rect("f.cover2", 0, FRONT_H - h, FRONT_W, h, { color: "#000000", z: 8 }));
+  }
+  return out;
+}
+
+/** Two centred rows: a small line over a bold one (condensed, then small, if bold is too wide). */
+function twoLines(p: string, top: string, bottom: string, topColor: string, bottomColor: string, dy: number): El[] {
+  const font: Font = textWidth(bottom, "bold") - 1 <= FRONT_W - 2 ? "bold" : textWidth(bottom, "condensed") - 1 <= FRONT_W - 2 ? "condensed" : "small";
+  return [
+    text(p + "l1", FRONT_W / 2, NAME_Y + dy, fit(top, FRONT_W - 2, "small"), { font: "small", color: topColor, align: "top_mid", z: 2 }),
+    text(p + "l2", FRONT_W / 2, (font === "small" ? SMALL_ON_BIG_Y : BIG_Y) + dy, fit(bottom, FRONT_W - 2, font), { font, color: bottomColor, align: "top_mid", z: 2 }),
+  ];
+}
+
+function creditsPage(page: CreditsPage, p: string, dy: number): El[] {
+  switch (page.kind) {
+    case "title":
+      return twoLines(p, "TONIGHT'S", "SUPPORTERS", CREDITS_GOLD, NAME_COLOR, dy);
+    case "more":
+      return twoLines(p, "AND", thousands(page.count) + " MORE", CREDITS_GOLD, NAME_COLOR, dy);
+    case "count":
+      return twoLines(p, "THANK YOU", thousands(page.count) + (page.count === 1 ? " SUPPORTER" : " SUPPORTERS"), CREDITS_GOLD, NAME_COLOR, dy);
+    case "end":
+      return twoLines(p, "THANKS FOR", "WATCHING", CREDITS_GOLD, NAME_COLOR, dy);
+    case "line": {
+      const line = page.line;
+      const shade = cardShade(line.kind, line.tier);
+      const asCard: FrontCard = { id: "", kind: line.kind, name: line.name, amount: line.amount, tier: line.tier, holdMs: 0, at: 0 };
+      const out: El[] = [
+        { ...staticFrame(shade), id: p + "bg", y: dy },
+        { id: p + "icon", type: "xpmbitmap", data: iconXpm(line.kind, shade), x: 1, y: dy, align: "top_left", z_index: 1, display: "front" },
+        nameText(p + "l1", TEXT_X, NAME_Y + dy, line.name.toUpperCase(), "small", TEXT_W - 1),
+      ];
+      const fitted = fitAmount(amountParts(asCard, line.amount), TEXT_W - 1);
+      const texts: El[] = [];
+      pushAmount(texts, fitted.a, fitted.font, TEXT_X, BIG_Y + dy, SMALL_ON_BIG_Y + dy, shade);
+      for (const t of texts) out.push({ ...t, id: p + t.id.slice(2) });
+      return out;
+    }
+  }
 }

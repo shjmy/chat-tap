@@ -30,7 +30,7 @@ v1|<kind>|<platform>|<id>|<login>|<display>|<amount>|<unit>|<text>
 
 | Field | Meaning |
 |---|---|
-| `kind` | `chat`, `cheer`, `sub`, `gift`, `raid`, `tip`, `follow`, `superchat`, `member` |
+| `kind` | `chat`, `cheer`, `sub`, `gift`, `raid`, `tip`, `follow`, `superchat`, `member`, `end` |
 | `platform` | `tw` (default when empty), `yt`, `kick`, `tt`, anything else = other |
 | `id` | Unique event id (Twitch msg-id or anything); empty = the app makes one. `[A-Za-z0-9_.:-]`, 64 max. |
 | `login` | Account name; lower-cased, kept to `[a-z0-9_]`, 25 max. Empty = taken from `display`. |
@@ -50,6 +50,7 @@ v1|<kind>|<platform>|<id>|<login>|<display>|<amount>|<unit>|<text>
 | `superchat` | amount in minor units (cents) | ISO currency | message (platform defaults to `yt`) |
 | `follow` | 0 | | |
 | `member` | months | level name | message (platform defaults to `yt`) |
+| `end` | 0 | | (the stream ended: Chat Tap rolls the end credits) |
 
 ## Escapes
 
@@ -68,10 +69,12 @@ v1|tip|other||kindperson|KindPerson|500|USD|Thanks for the stream!
 v1|superchat|yt||yt_viewer|YT Viewer|1999|EUR|Hello from YouTube
 v1|follow|tw||newbie42|Newbie42|0||
 v1|member|yt||yt_member|YT Member|3|Gold|
+v1|end|tw||||0||
 ```
 
 ## How the app maps them
 
 `chat`, `cheer`, `sub`, `gift` and `raid` become the shared `ChatEvent`s (`src/core/types.ts`), tagged with their
 platform. `tip` and `superchat` become an `InboxTip` (cents + currency), `follow` an `InboxFollow` and `member` an
-`InboxMember`, defined in `src/core/inbox.ts` until the shared types gain those kinds.
+`InboxMember`, defined in `src/core/inbox.ts` until the shared types gain those kinds. `end` rolls the end credits
+(a file that was already waiting when the app started does not).

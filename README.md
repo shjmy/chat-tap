@@ -1,6 +1,6 @@
 # Chat Tap
 
-**Thank your supporters on camera, never miss a chatter.** Chat Tap turns the [BUSY Bar](https://busy.app) into a Twitch companion for streamers. The colourful front display faces your webcam and celebrates every cheer, sub, gift bomb and raid with the supporter's name and pixel art. The back display faces you and keeps a "needs you" queue of paid messages, first-time chatters, mentions and mod signals, so nothing scrolls past unanswered. Press the wheel to mark one done, and the front says "THANK YOU" to that supporter, on camera.
+**For Twitch streamers: thank your supporters on camera, never miss a chatter.** Chat Tap turns the [BUSY Bar](https://busy.app) into a Twitch companion for streamers. The colourful front display faces your webcam and celebrates every cheer, sub, gift bomb and raid with the supporter's name and pixel art. The back display faces you and keeps a "needs you" queue of paid messages, first-time chatters, mentions and mod signals, so nothing scrolls past unanswered. Press the wheel to mark one done, and the front says "THANK YOU" to that supporter, on camera.
 
 No account, no helper app, no API key: type your channel name and it works. With no channel set it plays a scripted demo, so you can try everything straight away.
 
@@ -12,6 +12,7 @@ No account, no helper app, no API key: type your channel name and it works. With
 
 - **The camera sees the thank-you.** A supporter's name and amount light up on your desk in the colour of their tier, the moment it happens. Viewers see it on stream.
 - **The queue catches what chat buries.** A cheer's message, a first-timer's hello or a question for you is gone from chat in seconds. On the back it waits until you press OK.
+- **End credits.** When the stream ends, everyone who supported it rolls across the front like a film's credits: their art, their name and the biggest thing they did, then "THANKS FOR WATCHING". Hold the wheel down (with no supporter left to thank), or let Streamer.bot's Stream Offline start it. The demo ends with them too.
 - **Safe on camera by design.** The front never shows text a viewer typed: only names, amounts and art. Names go through a word filter. Deleted messages and timed-out users disappear from both screens.
 - **Calm, not noisy.** One soft chime per supporter, none per message. Start puts it in focus mode when you need to concentrate.
 
@@ -44,7 +45,7 @@ Back display (160x80, faces you, shown at 4x; the right 12 px are the BUSY Bar's
 | Control | What it does |
 | --- | --- |
 | Wheel press (OK) | Mark the selected item done. On a cheer, sub, gift or raid the front says "THANK YOU, NAME" |
-| Wheel press, long | Mark every paid item done, with one "TY ALL" on the front |
+| Wheel press, long | Mark every paid item done, with one "TY ALL" on the front. With none left, roll the end credits (a press stops them) |
 | Wheel turn | Move through the queue; past the end, the running chat (turn back to return) |
 | Start | Focus: the front goes calm and the chimes stop, the queue keeps filling. Press again to see "+N while away" |
 | Start, long press | Private: hide all viewer text on both screens (press again to show it) |
@@ -118,7 +119,7 @@ The project was made with BUSY Bar Emulator and runs in it with no device:
 ```sh
 npm install
 npm run typecheck
-npm test              # 131 unit tests (Node 22+): parser, filter, queue, poller, inbox, views, animations
+npm test              # 142 unit tests (Node 22+): parser, filter, queue, poller, inbox, views, animations, credits
 npm run build         # dist/io.github.shjmy.chattap.tgz
 ```
 

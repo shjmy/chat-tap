@@ -7,10 +7,11 @@
 //   chatTapBar    BUSY Bar address, default "10.0.4.20" (USB). For the emulator: "127.0.0.1:8640".
 //   chatTapToken  Optional. The bar's HTTP API password, sent as X-API-Token (needed over Wi-Fi).
 // Optional action argument (set with a "Set Argument" sub-action before this one):
-//   chatTapKind   Force the kind: chat, cheer, sub, gift, raid, tip, follow, superchat, member.
+//   chatTapKind   Force the kind: chat, cheer, sub, gift, raid, tip, follow, superchat, member, end.
 //
 // Attach it to the triggers you want (Twitch Cheer, Sub, Resub, Gift Sub, Gift Bomb, Raid, Follow, Chat Message,
-// YouTube Super Chat, New Sponsor, Membership Milestone, Streamlabs Donation, StreamElements Tip, Ko-fi Donation).
+// YouTube Super Chat, New Sponsor, Membership Milestone, Streamlabs Donation, StreamElements Tip, Ko-fi Donation,
+// and Stream Offline for the end credits).
 
 using System;
 using System.Globalization;
@@ -99,6 +100,10 @@ public class CPHInline
                 amount = Math.Max(1, Long("months", "monthsMember", "cumulative"));
                 unit = First("levelName", "level", "tier");
                 break;
+            case "end":
+                // The stream ended: Chat Tap rolls its end credits. No one to name.
+                id = ""; login = ""; display = ""; text = "";
+                break;
             default:
                 return null;
         }
@@ -114,6 +119,7 @@ public class CPHInline
     private static string KindFromSource(string source)
     {
         string s = source.ToLowerInvariant();
+        if (s.Contains("streamoffline") || s.Contains("broadcastended") || s.Contains("streamended")) return "end";
         if (s.Contains("superchat") || s.Contains("supersticker")) return "superchat";
         if (s.Contains("sponsor") || s.Contains("membership")) return "member";
         if (s.Contains("cheer")) return "cheer";
@@ -129,6 +135,7 @@ public class CPHInline
     private static string PlatformFromSource(string source)
     {
         string s = source.ToLowerInvariant();
+        if (s.Contains("streamoffline") || s.Contains("broadcastended") || s.Contains("streamended")) return "end";
         if (s.StartsWith("twitch")) return "tw";
         if (s.StartsWith("youtube")) return "yt";
         if (s.StartsWith("kick")) return "kick";

@@ -1,4 +1,4 @@
-// The judges' showreel: about 80 s of raw IRC lines for a made-up channel, fed through the real
+// The judges' showreel: about 80 s of raw IRC lines, then the end credits, for a made-up channel, fed through the real
 // parser and classifier, then looped. Lines carry no timestamps or ids: demoLine() stamps
 // rm-received-ts and a per-loop id at play time. Pure: the app owns the timer.
 //
@@ -12,7 +12,12 @@ export const DEMO_CHANNEL = "chattapdemo";
 export const DEMO_BLOCKED_WORDS: readonly string[] = ["frak"];
 
 /** Length of one pass of the script; the app starts the next pass after this. */
-export const DEMO_LOOP_MS = 80000;
+export const DEMO_LOOP_MS = 110000;
+/**
+ * The show ends here: the end credits are queued and roll once the last card (the 10,000 Bits, held up to 15 s)
+ * has played. The next pass starts after them with a new audience.
+ */
+export const DEMO_CREDITS_AT_MS = 72000;
 
 export interface DemoStep {
   /** When to play this line, ms from the start of the pass. */
