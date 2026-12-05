@@ -178,7 +178,6 @@ export async function start(): Promise<void> {
       demoStart = now;
       demoIndex = 0;
       demoLoop++;
-      model.resetSupporters();
     }
     // The show's ending: the credits roll once the last card has played.
     if (demoCreditsLoop !== demoLoop && now - demoStart >= DEMO_CREDITS_AT_MS) {
@@ -186,14 +185,14 @@ export async function start(): Promise<void> {
       model.rollCredits(now);
     }
     while (now - demoStart >= DEMO_SCRIPT[demoIndex].afterMs) {
+      // Each pass is a new show with a new audience (the last one's credits have rolled by now).
+      if (demoIndex === 0) model.resetSupporters();
       ingest(classifier.classify(demoLine(demoIndex, now, demoLoop), { myName, cursor: 0, now }), now);
       demoIndex++;
       if (demoIndex >= DEMO_SCRIPT.length) {
         demoIndex = 0;
         demoLoop++;
         demoStart += DEMO_LOOP_MS;
-        // The credits have their snapshot; the next pass is a new audience.
-        model.resetSupporters();
       }
     }
   };

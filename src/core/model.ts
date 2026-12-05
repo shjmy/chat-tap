@@ -467,13 +467,17 @@ export class ChatModel {
   rollCredits(now: number): boolean {
     if (this.focusOn) return false;
     if (this.current?.entry.card.kind === "credits" || this.pending.some((e) => e.card.kind === "credits")) return false;
+    this.pushCard({ card: this.creditsCard(`credits:${now}`, now), login: null, sourceIds: [], seq: this.seq++ });
+    return true;
+  }
+
+  /** A credits card for the supporters as they are now (and the roll the front reads). */
+  private creditsCard(id: string, now: number): FrontCard {
     const roll = this.supporters.roll(this.settings.namesOnFront);
     this.roll = roll;
     let tier: Tier = 1;
     for (const line of roll.lines) if (line.tier > tier) tier = line.tier;
-    const card: FrontCard = { id: `credits:${now}`, kind: "credits", name: "", amount: roll.total, tier, holdMs: creditsDuration(roll), at: now };
-    this.pushCard({ card, login: null, sourceIds: [], seq: this.seq++ });
-    return true;
+    return { id, kind: "credits", name: "", amount: roll.total, tier, holdMs: creditsDuration(roll), at: now };
   }
 
   /** Forget the supporters (the demo starts a new show each pass). */
@@ -686,6 +690,8 @@ export class ChatModel {
     }
     const entry = this.pending.splice(best, 1)[0];
     if (this.pending.length === 0) this.overflow = 0;
+    // The credits read the supporters when they start, so anyone who came in while they waited is in them.
+    if (entry.card.kind === "credits") entry.card = this.creditsCard(entry.card.id, now);
     this.current = { entry, shownAt: now, endsAt: now + effectiveHold(entry.card) };
     this.cue(entry.card.kind, entry.card.tier);
     return true;

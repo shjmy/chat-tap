@@ -120,6 +120,18 @@ test("the credits wait for the cards ahead, run to their end, and OK stops them"
   assert.equal(m.currentCard, null);
 });
 
+test("a roll that waits behind cards includes supporters who arrive meanwhile", () => {
+  const m = makeModel();
+  m.ingest(cheer("alice", 100), T0);
+  m.tick(T0);
+  m.rollCredits(T0 + 10);
+  m.ingest(cheer("bob", 5000), T0 + 20);
+  for (let t = T0 + 100; t < T0 + 60_000 && m.currentCard?.kind !== "credits"; t += 1000) m.tick(t);
+  assert.equal(m.currentCard?.kind, "credits");
+  assert.deepEqual(m.credits?.lines.map((l) => l.name), ["BOB", "ALICE"]);
+  assert.equal(m.currentCard?.holdMs, creditsDuration(m.credits!));
+});
+
 test("no credits while focused", () => {
   const m = makeModel();
   m.setFocus(true, T0);

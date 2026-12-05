@@ -700,8 +700,13 @@ function creditsPage(page: CreditsPage, p: string, dy: number): El[] {
       const out: El[] = [
         { ...staticFrame(shade), id: p + "bg", y: dy },
         { id: p + "icon", type: "xpmbitmap", data: iconXpm(line.kind, shade), x: 1, y: dy, align: "top_left", z_index: 1, display: "front" },
-        nameText(p + "l1", TEXT_X, NAME_Y + dy, line.name.toUpperCase(), "small", TEXT_W - 1),
       ];
+      // A page is short, so the name never scrolls: small, else tiny, else cut to fit.
+      const name = line.name.toUpperCase();
+      const room = TEXT_W - 1;
+      const nameFont: Font = textWidth(name, "small") - 1 <= room || textWidth(name, "tiny") - 1 > room ? "small" : "tiny";
+      const nameY = nameFont === "small" ? NAME_Y : 1 - CAP.tiny.top;
+      out.push(text(p + "l1", TEXT_X, nameY + dy, fit(name, room, nameFont), { font: nameFont, color: NAME_COLOR, z: 2 }));
       const fitted = fitAmount(amountParts(asCard, line.amount), TEXT_W - 1);
       const texts: El[] = [];
       pushAmount(texts, fitted.a, fitted.font, TEXT_X, BIG_Y + dy, SMALL_ON_BIG_Y + dy, shade);
